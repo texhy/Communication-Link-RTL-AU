@@ -5,6 +5,9 @@ decided by which script you run, not by which copy you installed. Either
 machine can be either end — put the camera on whichever one you want to be the
 drone.
 
+**Ground-station agent: start with [GCS-BRIEF.md](GCS-BRIEF.md)** — current
+project state, what is already proven, and the traps that have actually bitten.
+
 | You are setting up | Read |
 |---|---|
 | the machine with the camera, transmitting | **[AGENT-SETUP-DRONE.md](AGENT-SETUP-DRONE.md)** |

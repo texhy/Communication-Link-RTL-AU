@@ -21,11 +21,51 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 step(){ echo; echo "---- $* ----"; }
 
 step "0. build dependencies"
-apt-get install -y dkms build-essential "linux-headers-$(uname -r)" \
-                   libsodium23 iw v4l-utils rfkill \
-                   gstreamer1.0-tools gstreamer1.0-plugins-good \
-                   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
-                   gstreamer1.0-libav || echo "(apt-get had problems — continuing)"
+# Debian/Ubuntu and Arch name every one of these differently, and Arch's
+# headers package tracks the kernel PACKAGE (linux, linux-lts, linux-zen...)
+# rather than the running version string.
+if command -v apt-get >/dev/null; then
+    DISTRO=debian
+    apt-get update -qq || true
+    apt-get install -y dkms build-essential "linux-headers-$(uname -r)" bc git \
+                       libsodium-dev libpcap-dev iw v4l-utils rfkill \
+                       gstreamer1.0-tools gstreamer1.0-plugins-good \
+                       gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+                       gstreamer1.0-libav || echo "(apt-get had problems — continuing)"
+elif command -v pacman >/dev/null; then
+    DISTRO=arch
+    # work out which kernel is running so we fetch the matching headers
+    case "$(uname -r)" in
+        *-lts)  KHDR=linux-lts-headers ;;
+        *-zen)  KHDR=linux-zen-headers ;;
+        *-hardened) KHDR=linux-hardened-headers ;;
+        *)      KHDR=linux-headers ;;
+    esac
+    echo "arch kernel headers package: $KHDR"
+    pacman -Sy --needed --noconfirm dkms base-devel "$KHDR" bc git \
+           libsodium libpcap iw v4l-utils \
+           gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad \
+           gst-plugins-ugly gst-libav || echo "(pacman had problems — continuing)"
+    # rfkill is part of util-linux on Arch; nothing extra to install
+else
+    DISTRO=unknown
+    echo "WARNING: neither apt-get nor pacman found."
+    echo "Install by hand: dkms, a compiler toolchain, kernel headers for $(uname -r),"
+    echo "libsodium (dev), libpcap (dev), iw, v4l-utils, rfkill, and gstreamer with"
+    echo "the good/bad/ugly/libav plugin sets. Then rerun."
+fi
+echo "distro: $DISTRO"
+
+step "0b. headers sanity check"
+if [ -d "/lib/modules/$(uname -r)/build" ]; then
+    echo "ok: /lib/modules/$(uname -r)/build"
+else
+    echo "FAIL: no kernel headers for the RUNNING kernel $(uname -r)."
+    echo "      On Arch this usually means you updated the kernel but have not"
+    echo "      rebooted — the headers installed are for the NEW kernel while you"
+    echo "      are still running the old one. Reboot, then rerun this script."
+    exit 1
+fi
 
 step "1. driver source"
 if [ -f "$SRC/Makefile" ]; then
