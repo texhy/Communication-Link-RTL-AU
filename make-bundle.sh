@@ -2,9 +2,9 @@
 # Build a single file to carry to the OTHER machine. Either role — the package
 # is symmetric and AGENT-SETUP.md routes the recipient to drone or ground.
 #
-# Contains the scripts, the wfb-ng binaries, BOTH keys (so the two ends match)
-# and, unless you say otherwise, the driver source — so the other machine needs
-# no network at all.
+# Contains the scripts, BOTH keys (so the two ends match) and, unless you say
+# otherwise, the driver source. The wfb-ng binaries are NOT included: they are
+# architecture-specific and the recipient builds them with build-wfb.sh.
 #
 # Usage:  ./make-bundle.sh              with driver source (~22 MB)
 #         ./make-bundle.sh --no-driver  scripts only (~100 KB, emailable)
@@ -18,7 +18,10 @@ mkdir -p "$STAGE/rtlu-wfb"
 
 # every doc, not just the README — AGENT-SETUP*.md is what the recipient reads
 cp "$HERE"/*.sh "$HERE"/*.md "$STAGE/rtlu-wfb/" || { echo "copy failed" >&2; exit 1; }
-cp -r "$HERE/bin" "$HERE/keys" "$STAGE/rtlu-wfb/"
+cp -r "$HERE/keys" "$STAGE/rtlu-wfb/"
+# bin/ is per-machine build output -- the recipient runs build-wfb.sh for its
+# own architecture, so shipping ours would be wrong at best and ARM-vs-x86
+# broken at worst
 rm -f "$STAGE/rtlu-wfb/make-bundle.sh"
 
 if [ "$WITH_DRIVER" = 1 ]; then

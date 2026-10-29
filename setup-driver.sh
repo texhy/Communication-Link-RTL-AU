@@ -61,6 +61,25 @@ fi
 step "6. dkms install"
 dkms install -m "$NAME" -v "$VER" --force || exit 1
 
+step "6b. block the in-tree rtw88 driver"
+# Kernels from ~6.15 ship an in-tree rtw88 driver for the RTL8812AU. It wins
+# the race against 88XXau_wfb on hotplug, fails to download firmware
+# ("write 0x1000 ... failed: -71"), and the adapter then drops off the USB bus
+# completely -- lsusb shows nothing and it looks like a dead adapter or a bad
+# cable. rtw88 also cannot inject, so it is useless for wfb-ng even when it
+# does work. Observed on a Pi 5 at kernel 6.18; absent on kernel 6.8.
+cat > /etc/modprobe.d/wfb-blacklist-rtw88.conf <<'BL'
+blacklist rtw88_8812au
+blacklist rtw88_8812a
+blacklist rtw88_8814au
+install rtw88_8812au /bin/false
+install rtw88_8812a  /bin/false
+BL
+for m in rtw88_8812au rtw88_8812a rtw88_88xxa; do
+    modprobe -r "$m" 2>/dev/null && echo "  unloaded $m"
+done
+echo "ok: in-tree rtw88 blocked for this chip"
+
 step "7. load"
 depmod -a
 modprobe -r 88XXau_wfb 2>/dev/null || true
@@ -83,8 +102,11 @@ done
 echo
 if [ "$found" = 1 ]; then
     echo "*** SUCCESS — adapter bound to the patched driver ***"
-    echo "next:  ./verify.sh"
+    echo "next:  ./build-wfb.sh     (compiles wfb-ng for this machine)"
+    echo "then:  ./verify.sh"
 else
     echo "Module loaded but nothing bound to it."
-    echo "Unplug the adapter, plug it back in, then run ./verify.sh"
+    echo "UNPLUG the adapter and plug it back in -- if the in-tree rtw88 driver"
+    echo "had already grabbed and dropped it, the device is off the bus and only"
+    echo "a physical replug re-enumerates it. Then run ./verify.sh"
 fi

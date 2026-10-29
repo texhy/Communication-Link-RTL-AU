@@ -28,6 +28,13 @@ DRONE_IF=""; GS_IF=""
 cleanup() {
     for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
     wait 2>/dev/null || true
+    # restore the virtual interfaces before unloading, in case the module
+    # refuses to unload and they are left behind in monitor mode
+    for W in "$DRONE_IF" "$GS_IF"; do
+        [ -n "$W" ] || continue
+        ip link set "$W" down 2>/dev/null || true
+        iw dev "$W" set type managed 2>/dev/null || true
+    done
     modprobe -r mac80211_hwsim 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -45,12 +52,45 @@ FMT=$(cam_format "$CAM"); ok "camera format $FMT"
 IFS='|' read -r ENC ENC_NAME <<< "$(pick_encoder "$CAM_BITRATE")"; ok "encoder $ENC_NAME"
 
 head2 "1. two virtual radios in monitor mode"
+# DANGEROUS IF DONE NAIVELY: picking the first two wlanN interfaces grabs the
+# machine's REAL wifi (wlan0 on a Pi) and puts it into monitor mode, which kills
+# the network instantly -- and over ssh, kills your own session. So snapshot
+# what exists first, and afterwards accept ONLY interfaces that are both new and
+# actually driven by mac80211_hwsim.
+mapfile -t BEFORE < <(ls /sys/class/net)
 modprobe -r mac80211_hwsim 2>/dev/null || true
 modprobe mac80211_hwsim radios=2 || { bad "cannot load mac80211_hwsim"; exit 1; }
-sleep 1
-mapfile -t VIF < <(ls /sys/class/net | grep -E '^wlan[0-9]+$' | sort | head -2)
-[ "${#VIF[@]}" -eq 2 ] || { bad "expected 2 virtual radios, got: ${VIF[*]:-none}"; exit 1; }
+sleep 2
+
+is_hwsim() {
+    local drv
+    drv=$(basename "$(readlink -f "/sys/class/net/$1/phy80211/device/driver" 2>/dev/null)" 2>/dev/null)
+    [ "$drv" = mac80211_hwsim ] && return 0
+    # some kernels expose it only through the device path
+    readlink -f "/sys/class/net/$1" 2>/dev/null | grep -q mac80211_hwsim
+}
+
+VIF=()
+for i in $(ls /sys/class/net); do
+    printf '%s\n' "${BEFORE[@]}" | grep -qx "$i" && continue   # existed before: never touch it
+    is_hwsim "$i" || continue                                  # not a virtual radio: never touch it
+    VIF+=("$i")
+done
+
+if [ "${#VIF[@]}" -lt 2 ]; then
+    bad "expected 2 NEW mac80211_hwsim interfaces, found: ${VIF[*]:-none}"
+    echo "       refusing to continue rather than risk touching a real interface"
+    exit 1
+fi
 DRONE_IF="${VIF[0]}"; GS_IF="${VIF[1]}"
+
+# last line of defence: never proceed if either name is a pre-existing interface
+for W in "$DRONE_IF" "$GS_IF"; do
+    if printf '%s\n' "${BEFORE[@]}" | grep -qx "$W"; then
+        bad "$W existed before hwsim loaded — aborting, this is a real interface"
+        exit 1
+    fi
+done
 for W in "$DRONE_IF" "$GS_IF"; do
     timeout 8 nmcli device set "$W" managed no 2>/dev/null || true
     ip link set "$W" down

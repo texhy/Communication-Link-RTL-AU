@@ -70,7 +70,23 @@ build into a directory whose name has a space.
 `key was rejected by service`, Secure Boot is refusing the unsigned module and
 must be turned off in BIOS. Nothing works until then.
 
-## 4. Preflight gate
+## 4. Build wfb-ng for this machine
+
+```bash
+./build-wfb.sh
+```
+
+The binaries are **not** shipped in the repo, deliberately. The drone may be a
+Raspberry Pi (ARM) while the ground station is x86-64, so no single prebuilt
+binary serves both. More subtly, two machines built from different upstream
+commits can disagree about the wire format, and the link then goes silent with
+no error at all — there is no handshake to fail.
+
+So both ends build from one commit pinned inside the script. It prints the
+version at the end. **That version must be identical on both machines.** If it
+is not, rebuild the other end with the same script.
+
+## 5. Preflight gate
 
 ```bash
 ./verify.sh
@@ -97,7 +113,7 @@ covers four 20 MHz channels — a router on channel 157 at 80 MHz occupies
 just change it here: the channel must be identical on both ends. Pick one clear
 on both and set it on both.
 
-## 5. Rehearse without the radio
+## 6. Rehearse without the radio
 
 ```bash
 sudo ./selftest.sh
@@ -111,7 +127,7 @@ real camera. Only the RF is simulated. It does not touch your RTL8812AU.
 picture is real rather than green mush. If this fails, the problem is software,
 keys or camera, and there is no point touching the radio yet.
 
-## 6. Monitor mode
+## 7. Monitor mode
 
 ```bash
 sudo ./radio.sh
@@ -147,7 +163,7 @@ and flags an oops or call trace.
 Record which, and note `uname -r`. If this machine's kernel differs from the
 other one's, that comparison is the most useful datapoint available.
 
-## 7. Run the link
+## 8. Run the link
 
 Start the ground station first. The link is stateless broadcast so order does
 not strictly matter, but a receiver that is already listening means the
@@ -171,7 +187,7 @@ When finished, on both machines:
 sudo ./cleanup.sh
 ```
 
-## 8. Tuning, if the picture is poor
+## 9. Tuning, if the picture is poor
 
 Change one thing at a time, and remember the radio settings must stay identical
 on both ends.
@@ -189,7 +205,7 @@ Capacity check before raising anything: MCS 1 at 20 MHz carries about
 13 Mbit/s. Your video bitrate multiplied by `FEC_N/FEC_K` must stay comfortably
 under that. `verify.sh` does this arithmetic and fails if it does not fit.
 
-## 9. Hard rules
+## 10. Hard rules
 
 - **Never run `wfb_keygen`.** `keys/drone.key` and `keys/gs.key` are one
   matched pair and both machines carry both. Regenerating on one side kills the
@@ -207,7 +223,7 @@ under that. `verify.sh` does this arithmetic and fails if it does not fit.
 - **These are bench keys** in a private repo. Generate a fresh pair before the
   link carries anything real.
 
-## 10. What to report back
+## 11. What to report back
 
 1. `./verify.sh` output — pass/fail count, and which camera `auto` chose
 2. `sudo ./selftest.sh` result — PASS, plus whether `selftest-frame.jpg` is a

@@ -1,5 +1,11 @@
 # Shared helpers. Sourced, never run.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# iw, ip, rfkill and modprobe live in /usr/sbin and /sbin. Debian does not put
+# those on a non-root user's PATH, so a plain `ssh pi ./verify.sh` reports them
+# missing when they are installed. Fix it once, here, for every script.
+case ":$PATH:" in *:/usr/sbin:*) ;; *) PATH="$PATH:/usr/sbin:/sbin" ;; esac
+export PATH
 source "$HERE/config.sh"
 BIN="$HERE/bin"
 KEYS="$HERE/keys"

@@ -4,3 +4,4 @@ driver-src/
 selftest-frame.jpg
 *.tar.gz
 *.log
+bin/

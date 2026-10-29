@@ -25,8 +25,15 @@ video. That is what makes this debuggable one half at a time.
 
 ```
 sudo ./setup-driver.sh      # patched driver; the stock one cannot inject
+./build-wfb.sh              # compiles wfb-ng for THIS machine's architecture
 ./verify.sh                 # must reach "0 failed"
 ```
+
+`build-wfb.sh` exists because the drone may be ARM and the ground x86-64 — one
+prebuilt binary cannot serve both — and because two ends built from different
+upstream commits can disagree about the wire format and go silent with no
+error. Both ends build from one pinned commit; the script prints the version
+and both machines must report the same one.
 
 ## Rehearse on one laptop (no second machine, no real radio)
 
@@ -110,7 +117,8 @@ That line is your instrument.
 | `make-bundle.sh` | build a tarball for the other machine (either role) |
 | `AGENT-SETUP.md` | role router -> drone or ground procedure |
 | `diag-channel.sh` | isolate the open channel-set crash |
-| `bin/` | wfb_tx, wfb_rx, wfb_tx_cmd (x86-64) |
+| `build-wfb.sh` | compile wfb-ng for this machine from the pinned commit |
+| `bin/` | build output — not in git, architecture-specific |
 | `keys/` | drone.key + gs.key — one matched pair, copy both |
 
 ## Reference figures

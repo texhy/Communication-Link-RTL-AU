@@ -71,7 +71,23 @@ If it stops on `key was rejected by service`, Secure Boot is refusing the
 unsigned module — it must be disabled in BIOS. Nothing else will work until
 then.
 
-## 4. Preflight gate
+## 4. Build wfb-ng for this machine
+
+```bash
+./build-wfb.sh
+```
+
+The binaries are **not** shipped in the repo, deliberately. The drone may be a
+Raspberry Pi (ARM) while the ground station is x86-64, so no single prebuilt
+binary serves both. More subtly, two machines built from different upstream
+commits can disagree about the wire format, and the link then goes silent with
+no error at all — there is no handshake to fail.
+
+So both ends build from one commit pinned inside the script. It prints the
+version at the end. **That version must be identical on both machines.** If it
+is not, rebuild the other end with the same script.
+
+## 5. Preflight gate
 
 ```bash
 ./verify.sh
@@ -100,7 +116,7 @@ If this machine's WiFi overlaps 165, do **not** just change it here — the
 channel must be identical on both ends. Pick one clear on both and set it on
 both, e.g. `sudo CHANNEL=173 ./radio.sh` on each.
 
-## 5. Rehearse without the radio
+## 6. Rehearse without the radio
 
 ```bash
 sudo ./selftest.sh
@@ -121,7 +137,7 @@ sudo CAM=/dev/video0 ./selftest.sh
 no point touching the radio. If it passes, every piece of software and both
 keys are proven and any later failure is in the radio or the air.
 
-## 6. Monitor mode
+## 7. Monitor mode
 
 ```bash
 sudo ./radio.sh
@@ -157,7 +173,7 @@ Interpretation:
 Record which it is. If this machine's kernel differs from the drone machine's,
 that comparison is itself the most useful datapoint available.
 
-## 7. Run the link
+## 8. Run the link
 
 Receiver first. The link is stateless broadcast so order does not strictly
 matter, but starting the sink first means the counters climb from zero and you
@@ -176,7 +192,7 @@ When finished, on both machines:
 sudo ./cleanup.sh
 ```
 
-## 8. Reading the receiver
+## 9. Reading the receiver
 
 The `wfb_rx` stats line is the instrument.
 
@@ -187,7 +203,7 @@ The `wfb_rx` stats line is the instrument.
 | **lost** rising | past the FEC cliff. With k=8/n=12 you survive 33% loss and then fall off hard. There is no graceful fade like analog. |
 | rssi / snr | per antenna. Both should read within a few dB. A large gap means a bad pigtail or a missing antenna. |
 
-## 9. Hard rules
+## 10. Hard rules
 
 - **Never run `wfb_keygen`.** `keys/drone.key` and `keys/gs.key` are one
   matched pair and both machines carry both. Regenerating on one side kills
@@ -205,7 +221,7 @@ The `wfb_rx` stats line is the instrument.
 - **These keys are bench keys** committed to a private repo. Generate a fresh
   pair before the link carries anything real.
 
-## 10. Reference — the drone machine, as measured
+## 11. Reference — the drone machine, as measured
 
 | | |
 |---|---|
@@ -219,7 +235,7 @@ The `wfb_rx` stats line is the instrument.
 MJPG matters: raw YUYV at 1280x720 caps at **10 fps** on that camera because
 raw frames do not fit the USB bandwidth. `camera.sh` detects this.
 
-## 11. What to report back
+## 12. What to report back
 
 1. `./verify.sh` output — the pass/fail count and any failures
 2. `sudo ./selftest.sh` result — PASS or the logs
