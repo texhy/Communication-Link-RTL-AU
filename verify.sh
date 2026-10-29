@@ -2,9 +2,11 @@
 # Check everything that can be checked without transmitting.
 # Run it on BOTH laptops. No root needed (a couple of checks say more with sudo).
 #
-# Usage:  ./verify.sh
+# Usage:  ./verify.sh            (checks both roles)
+#         ROLE=gcs ./verify.sh   (ground station: skip camera-side checks)
 set -u
 source "$(dirname "$0")/lib.sh"
+ROLE="${ROLE:-both}"     # gcs | drone | both
 PASS=0; FAIL=0; WARN=0
 p(){ ok "$*";   PASS=$((PASS+1)); }
 f(){ bad "$*";  FAIL=$((FAIL+1)); }
@@ -136,12 +138,34 @@ else
     w "no camera at $CAM (fine on the ground laptop). Present: $(ls /dev/video* 2>/dev/null | tr '\n' ' ')"
 fi
 
-head2 "gstreamer"
-for e in v4l2src jpegdec videoconvert h264parse rtph264pay udpsink \
-         udpsrc rtpjitterbuffer rtph264depay avdec_h264 autovideosink; do
-    gst-inspect-1.0 "$e" >/dev/null 2>&1 && p "$e" || f "$e missing"
-done
-IFS='|' read -r _ ENC_NAME <<< "$(pick_encoder "$CAM_BITRATE")"; p "encoder: $ENC_NAME"
+# ROLE=gcs ./verify.sh skips the camera-side video checks; ROLE=drone the
+# viewer-side ones. Default checks both, since either machine can be either end.
+head2 "video, camera side (camera.sh, selftest.sh)"
+if [ "$ROLE" = gcs ]; then
+    ok "skipped (ROLE=gcs)"
+else
+    for e in v4l2src jpegdec videoconvert h264parse rtph264pay udpsink; do
+        gst-inspect-1.0 "$e" >/dev/null 2>&1 && p "$e" || f "$e missing"
+    done
+    IFS='|' read -r _ ENC_NAME <<< "$(pick_encoder "$CAM_BITRATE")"; p "encoder: $ENC_NAME"
+fi
+
+head2 "video, viewer side (view.sh)"
+if [ "$ROLE" = drone ]; then
+    ok "skipped (ROLE=drone)"
+else
+    MISSING=""
+    for e in udpsrc rtpjitterbuffer rtph264depay h264parse avdec_h264 autovideosink; do
+        gst-inspect-1.0 "$e" >/dev/null 2>&1 || MISSING="$MISSING $e"
+    done
+    if [ -z "$MISSING" ]; then
+        p "gstreamer viewer elements all present"
+    elif command -v ffplay >/dev/null; then
+        p "gstreamer lacks$MISSING — view.sh will use ffplay instead"
+    else
+        f "gstreamer lacks$MISSING and there is no ffplay — view.sh cannot show video"
+    fi
+fi
 
 head2 "tools"
 for t in iw ip rfkill v4l2-ctl; do

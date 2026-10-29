@@ -42,7 +42,23 @@ for f in "$BIN/wfb_tx" "$BIN/wfb_rx" "$KEYS/drone.key" "$KEYS/gs.key"; do
 done
 [ -e "$CAM" ] && ok "camera $CAM" || { bad "no camera at $CAM"; exit 1; }
 FMT=$(cam_format "$CAM"); ok "camera format $FMT"
-IFS='|' read -r ENC ENC_NAME <<< "$(pick_encoder "$CAM_BITRATE")"; ok "encoder $ENC_NAME"
+# Without the gstreamer plugins (e.g. a ground station that never needed them)
+# ffmpeg stands in for the camera encoder and the decoder. Everything under
+# test -- wfb-ng, keys, FEC, injection -- is the same either way.
+USE_FF=0
+for e in v4l2src jpegdec videoconvert h264parse rtph264pay udpsink \
+         udpsrc rtpjitterbuffer rtph264depay avdec_h264 jpegenc multifilesink; do
+    gst-inspect-1.0 "$e" >/dev/null 2>&1 || USE_FF=1
+done
+if [ "$USE_FF" = 1 ]; then
+    command -v ffmpeg >/dev/null || { bad "gstreamer plugins missing and no ffmpeg"; exit 1; }
+    ffmpeg -hide_banner -encoders 2>/dev/null | grep -qw libx264 \
+        || { bad "gstreamer plugins missing and ffmpeg has no libx264"; exit 1; }
+    ENC_NAME="ffmpeg libx264 (gstreamer plugins missing)"
+else
+    IFS='|' read -r ENC ENC_NAME <<< "$(pick_encoder "$CAM_BITRATE")"
+fi
+ok "encoder $ENC_NAME"
 
 head2 "1. two virtual radios in monitor mode"
 modprobe -r mac80211_hwsim 2>/dev/null || true
@@ -77,11 +93,18 @@ kill -0 "${PIDS[-1]}" 2>/dev/null && ok "transmitter up, FEC $FEC_K/$FEC_N MCS $
     || { bad "wfb_tx died:"; sed 's/^/     /' "$WORK/tx.log"; exit 1; }
 
 head2 "4. decoder on UDP $UDP_RX, saving every frame"
-CAPS='application/x-rtp,media=(string)video,clock-rate=(int)90000,encoding-name=(string)H264'
-gst-launch-1.0 -q udpsrc port="$UDP_RX" caps="$CAPS" \
-    ! rtpjitterbuffer latency=30 drop-on-latency=true \
-    ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert \
-    ! jpegenc ! multifilesink location="$WORK/f_%05d.jpg" > "$WORK/view.log" 2>&1 &
+if [ "$USE_FF" = 1 ]; then
+    printf 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=wfb-ng\nc=IN IP4 127.0.0.1\nt=0 0\nm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\n' \
+        "$UDP_RX" > "$WORK/rx.sdp"
+    ffmpeg -hide_banner -loglevel warning -protocol_whitelist file,udp,rtp \
+        -i "$WORK/rx.sdp" -q:v 3 "$WORK/f_%05d.jpg" > "$WORK/view.log" 2>&1 &
+else
+    CAPS='application/x-rtp,media=(string)video,clock-rate=(int)90000,encoding-name=(string)H264'
+    gst-launch-1.0 -q udpsrc port="$UDP_RX" caps="$CAPS" \
+        ! rtpjitterbuffer latency=30 drop-on-latency=true \
+        ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert \
+        ! jpegenc ! multifilesink location="$WORK/f_%05d.jpg" > "$WORK/view.log" 2>&1 &
+fi
 PIDS+=($!); sleep 1
 ok "decoder up"
 
@@ -92,11 +115,22 @@ if [ "$FMT" = MJPG ]; then
 else
     SRC="video/x-raw,width=$CAM_W,height=$CAM_H,framerate=$CAM_FPS/1"
 fi
-gst-launch-1.0 -q -e v4l2src device="$CAM" io-mode=2 do-timestamp=true num-buffers="$NBUF" \
-    ! $SRC ! videoconvert ! $ENC \
-    ! h264parse config-interval=-1 \
-    ! rtph264pay config-interval=-1 pt=96 mtu=1400 \
-    ! udpsink host=127.0.0.1 port="$UDP_TX" sync=true > "$WORK/cam.log" 2>&1 || true
+if [ "$USE_FF" = 1 ]; then
+    [ "$FMT" = MJPG ] && IFMT=mjpeg || IFMT=yuyv422
+    # dump_extra repeats SPS/PPS on every keyframe, like config-interval=-1
+    ffmpeg -hide_banner -loglevel error -f v4l2 -input_format "$IFMT" \
+        -video_size "${CAM_W}x${CAM_H}" -framerate "$CAM_FPS" -i "$CAM" \
+        -frames:v "$NBUF" -c:v libx264 -preset ultrafast -tune zerolatency \
+        -b:v "${CAM_BITRATE}k" -g 15 -bf 0 -pix_fmt yuv420p -bsf:v dump_extra \
+        -f rtp -payload_type 96 -pkt_size 1400 "rtp://127.0.0.1:$UDP_TX" \
+        > "$WORK/cam.log" 2>&1 || true
+else
+    gst-launch-1.0 -q -e v4l2src device="$CAM" io-mode=2 do-timestamp=true num-buffers="$NBUF" \
+        ! $SRC ! videoconvert ! $ENC \
+        ! h264parse config-interval=-1 \
+        ! rtph264pay config-interval=-1 pt=96 mtu=1400 \
+        ! udpsink host=127.0.0.1 port="$UDP_TX" sync=true > "$WORK/cam.log" 2>&1 || true
+fi
 sleep 2                                 # let the tail drain
 ok "sent $NBUF frames"
 
