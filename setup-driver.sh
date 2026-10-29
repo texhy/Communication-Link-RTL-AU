@@ -27,7 +27,12 @@ if command -v pacman >/dev/null; then
     KPKG=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null | head -1)
     KPKG="${KPKG:-linux}"
     echo "kernel package: $KPKG  -> headers: ${KPKG}-headers"
-    pacman -S --needed --noconfirm dkms base-devel git "${KPKG}-headers" \
+    # Every installed gst* package goes in the same transaction: they pin each
+    # other to an exact version (e.g. gst-plugin-gtk needs gstreamer=1.28.6-2),
+    # so adding plugins alone fails once the repo has moved on.
+    GST_INSTALLED=$(pacman -Qq 2>/dev/null | grep -E '^gst' | tr '\n' ' ')
+    # shellcheck disable=SC2086
+    pacman -S --needed --noconfirm $GST_INSTALLED dkms base-devel git "${KPKG}-headers" \
                    libsodium libpcap iw v4l-utils util-linux bc \
                    gstreamer gst-plugins-base gst-plugins-good \
                    gst-plugins-bad gst-plugins-ugly gst-libav \
