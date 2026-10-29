@@ -1,0 +1,20 @@
+#!/bin/bash
+# STEP 2 — GROUND STATION. Listens on the radio, writes video to UDP 5600.
+# Leave it running. Silence is normal until the drone transmits.
+#
+# The stats line it prints is your instrument:
+#   all_bytes / out_bytes   traffic in and out
+#   fec_rec                 packets REBUILT by FEC — climbing = eating your margin
+#   lost                    packets gone for good — climbing = past the cliff
+#   rssi / snr              signal, per antenna
+set -u
+source "$(dirname "$0")/lib.sh"
+need_root
+IFACE="${1:-$(find_radio 1 || true)}"
+[ -n "$IFACE" ] || die "no radio found"
+iw dev "$IFACE" info | grep -q 'type monitor' || die "$IFACE is not in monitor mode — run sudo ./radio.sh first"
+
+echo "ground station : $IFACE -> UDP $UDP_RX"
+echo "radio port $RADIO_PORT, link id $LINK_ID"
+echo
+exec "$BIN/wfb_rx" -p "$RADIO_PORT" -i "$LINK_ID" -u "$UDP_RX" -K "$KEYS/gs.key" "$IFACE"

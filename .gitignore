@@ -1,0 +1,6 @@
+# third-party driver source — setup-driver.sh fetches or unpacks it
+driver-src/
+# build output and run artifacts
+selftest-frame.jpg
+*.tar.gz
+*.log
