@@ -42,9 +42,37 @@ pick_encoder() {
     fi
 }
 
+# Pick a capture device that can actually do the configured mode.
+# Prefers an external camera over a built-in one: on a laptop standing in for
+# the drone, /dev/video0 is almost always the lid webcam, and /dev/video1,
+# /dev/video3 ... are usually metadata-only nodes with no formats at all.
+find_camera() {
+    local best="" fallback="" d model
+    for d in /dev/video*; do
+        [ -c "$d" ] || continue
+        v4l2-ctl --list-formats-ext -d "$d" 2>/dev/null | grep -q "'MJPG'" || continue
+        v4l2-ctl --list-formats-ext -d "$d" 2>/dev/null | awk \
+            -v s="${CAM_W}x${CAM_H}" -v f="${CAM_FPS}.000 fps" '
+            /Size:/            { inblock = ($0 ~ s) }
+            inblock && index($0, f) { found = 1; exit }
+            END                { exit !found }' || continue
+        model=$(udevadm info --query=property --name="$d" 2>/dev/null | sed -n 's/^ID_MODEL=//p')
+        case "$model" in
+            *Integrated*|*integrated*|*Built*|*Internal*) [ -n "$fallback" ] || fallback="$d" ;;
+            *)                                            [ -n "$best" ]     || best="$d" ;;
+        esac
+    done
+    echo "${best:-$fallback}"
+}
+
 # Does the camera offer MJPG? Raw YUYV caps out at 10 fps at 720p on USB2.
 cam_format() {
     local dev="$1"
     v4l2-ctl --list-formats-ext -d "$dev" 2>/dev/null | grep -q "'MJPG'" \
         && echo MJPG || echo YUYV
 }
+
+# CAM=auto means "work it out on this machine" -- the package has to run on any
+# laptop, and the USB camera is not /dev/video2 everywhere. Resolved here,
+# after find_camera is defined.
+[ "${CAM:-auto}" = auto ] && CAM="$(find_camera)"

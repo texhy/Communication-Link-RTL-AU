@@ -23,8 +23,10 @@ UDP_TX="${UDP_TX:-5602}"            # camera writes here, wfb_tx reads it
 UDP_RX="${UDP_RX:-5600}"            # wfb_rx writes here, viewer reads it
 
 # ---------- camera (drone side) ----------
-# /dev/video2 is the USB Camera2034. /dev/video0 is this laptop's built-in webcam.
-CAM="${CAM:-/dev/video2}"
+# "auto" picks a device that supports the mode below, preferring an external
+# camera over a built-in one. Override with e.g. CAM=/dev/video0 if it guesses
+# wrong. Device numbers differ per machine, so do not hardcode one here.
+CAM="${CAM:-auto}"
 CAM_W="${CAM_W:-1280}"
 CAM_H="${CAM_H:-720}"
 CAM_FPS="${CAM_FPS:-30}"

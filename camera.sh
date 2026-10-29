@@ -7,6 +7,12 @@ set -u
 source "$(dirname "$0")/lib.sh"
 DEV="${1:-$CAM}"
 
+if [ -z "$DEV" ]; then
+    echo "no camera found that does ${CAM_W}x${CAM_H}@${CAM_FPS} in MJPG."
+    echo "devices present:"; ls /dev/video* 2>/dev/null
+    echo "pass one explicitly:  ./camera.sh /dev/videoN"
+    exit 1
+fi
 [ -e "$DEV" ] || { echo "no such device: $DEV"; echo "available:"; ls /dev/video* 2>/dev/null; exit 1; }
 
 FMT=$(cam_format "$DEV")

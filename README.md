@@ -1,7 +1,12 @@
 # rtlu-wfb — wfb-ng video link, two-laptop bench test
 
 Same scripts on both machines. Which role a laptop plays is decided by which
-script you run, not by which copy you installed.
+script you run, not by which copy you installed — put the camera on whichever
+machine you want to be the drone.
+
+**Setting a machine up for the first time?** Start at
+[AGENT-SETUP.md](AGENT-SETUP.md), which routes you to the drone or ground
+procedure. This file is the short operating reference once both ends exist.
 
 ```
   DRONE laptop                                  GROUND laptop
@@ -47,6 +52,10 @@ something was lost before the listener existed.
 | 3 | `sudo ./drone.sh` — leave running | |
 | 4 | | `./view.sh` — second terminal |
 | 5 | `./camera.sh` — second terminal | |
+
+`camera.sh` and `verify.sh` pick the camera automatically (`CAM=auto`),
+preferring an external one over a built-in webcam. Override with
+`CAM=/dev/videoN` or `./camera.sh /dev/videoN` if it guesses wrong.
 
 Afterwards, on both: `sudo ./cleanup.sh` returns the adapter to normal wifi.
 
@@ -98,15 +107,31 @@ That line is your instrument.
 | `drone.sh` / `gcs.sh` | wfb_tx / wfb_rx |
 | `camera.sh` / `view.sh` | video in / video out |
 | `cleanup.sh` | adapter back to normal wifi |
-| `make-gcs-bundle.sh` | build the tarball for the ground laptop |
+| `make-gcs-bundle.sh` | build a tarball for the second machine |
+| `AGENT-SETUP.md` | role router -> drone or ground procedure |
+| `diag-channel.sh` | isolate the open channel-set crash |
 | `bin/` | wfb_tx, wfb_rx, wfb_tx_cmd (x86-64) |
 | `keys/` | drone.key + gs.key — one matched pair, copy both |
 
-## This machine, as measured
+## Reference figures
+
+Measured on the machine this package was built on. Another machine will differ
+— particularly the encoder, since VA-API availability depends on the GPU, and
+the camera device number. `verify.sh` reports what is true where you run it.
 
 - adapter `0bda:881a` RTL8812AU-VS, driver `rtl88xxau_wfb`, `phy1`
 - channels 149–173 allowed at 30 dBm (regulatory domain PK, 5725–5875 MHz)
-- camera `/dev/video2` (USB Camera2034); `/dev/video0` is the built-in webcam
-- MJPG 1280x720 up to 200 fps; measured **30.13 fps**, **4.10 Mbit/s** encoded
-- encoder `vah264enc` (GPU, 8% CPU) available; `x264enc` fallback measured 29%
+- camera: USB Camera2034, MJPG 1280x720 up to 200 fps
+- measured **30.13 fps**, **4.10 Mbit/s** encoded
+- encoder `vah264enc` (GPU, 8% CPU); `x264enc` fallback measured 29%
 - 4.10 Mbit/s x FEC 12/8 = **6.2 Mbit/s** against MCS 1's ~13 Mbit/s
+
+Raw YUYV at 1280x720 caps at **10 fps** on that camera — raw frames do not fit
+the USB bandwidth. MJPG is why 30 fps is achievable at all.
+
+## Open issue
+
+`iw dev <iface> set channel 165 HT20` is SIGKILLed on the build machine and
+wedges the driver; monitor mode and link-up both succeed. Run
+`sudo ./diag-channel.sh` to determine whether a different call variant survives
+or the driver build is at fault. Both setup documents cover the interpretation.
