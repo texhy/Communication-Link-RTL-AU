@@ -1,7 +1,10 @@
 # Shared helpers. Sourced, never run.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/config.sh"
+# bin/ holds Ubuntu builds. On distros whose libsodium/libpcap sonames differ
+# (Arch), build-wfb.sh builds the same commit into bin-local/, preferred here.
 BIN="$HERE/bin"
+[ -x "$HERE/bin-local/wfb_tx" ] && [ -x "$HERE/bin-local/wfb_rx" ] && BIN="$HERE/bin-local"
 KEYS="$HERE/keys"
 
 G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; B=$'\033[1m'; Z=$'\033[0m'

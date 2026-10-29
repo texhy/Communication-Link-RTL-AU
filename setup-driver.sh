@@ -21,11 +21,46 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 step(){ echo; echo "---- $* ----"; }
 
 step "0. build dependencies"
-apt-get install -y dkms build-essential "linux-headers-$(uname -r)" \
-                   libsodium23 iw v4l-utils rfkill \
-                   gstreamer1.0-tools gstreamer1.0-plugins-good \
-                   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
-                   gstreamer1.0-libav || echo "(apt-get had problems — continuing)"
+if command -v pacman >/dev/null; then
+    # Arch: headers must match the kernel package actually running (linux,
+    # linux-lts, linux-zen ...), so ask pacman which package owns it.
+    KPKG=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null | head -1)
+    KPKG="${KPKG:-linux}"
+    echo "kernel package: $KPKG  -> headers: ${KPKG}-headers"
+    pacman -S --needed --noconfirm dkms base-devel git "${KPKG}-headers" \
+                   libsodium libpcap iw v4l-utils util-linux \
+                   gstreamer gst-plugins-base gst-plugins-good \
+                   gst-plugins-bad gst-plugins-ugly gst-libav \
+        || echo "(pacman had problems — continuing)"
+    pacman -Q "${KPKG}-headers" 2>/dev/null | grep -q "$(uname -r | sed 's/-/./')" \
+        || echo ">>> headers do not match the running kernel $(uname -r) — if the build fails, reboot into the updated kernel"
+else
+    apt-get install -y dkms build-essential "linux-headers-$(uname -r)" \
+                       libsodium23 iw v4l-utils rfkill \
+                       gstreamer1.0-tools gstreamer1.0-plugins-good \
+                       gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+                       gstreamer1.0-libav || echo "(apt-get had problems — continuing)"
+fi
+
+step "0b. keep the in-kernel rtw88 driver off the adapter"
+# Kernels >= 6.14 ship rtw88_8812au, which claims 0bda:8812/881a first. It
+# can do monitor mode but not the injection wfb-ng needs, and while it holds
+# the device 88XXau_wfb never binds.
+if modinfo rtw88_8812au >/dev/null 2>&1; then
+    printf 'blacklist rtw88_8812au\n' > /etc/modprobe.d/wfb-rtw88-blacklist.conf
+    echo "blacklisted rtw88_8812au (/etc/modprobe.d/wfb-rtw88-blacklist.conf)"
+    modprobe -r rtw88_8812au 2>/dev/null && echo "unloaded rtw88_8812au" || true
+else
+    echo "this kernel has no rtw88_8812au (fine)"
+fi
+
+step "0c. wfb-ng binaries (before the driver, so a driver failure does not block selftest)"
+if ldd "$HERE/bin/wfb_tx" "$HERE/bin/wfb_rx" 2>/dev/null | grep -q 'not found'; then
+    echo "bundled bin/ does not run here (library versions differ) — building locally"
+    sudo -u "$REAL_USER" HOME="$REAL_HOME" "$HERE/build-wfb.sh" || echo ">>> build-wfb.sh failed — see above"
+else
+    echo "bundled bin/ runs here"
+fi
 
 step "1. driver source"
 if [ -f "$SRC/Makefile" ]; then
@@ -80,6 +115,7 @@ for d in /sys/class/net/*; do
     echo "  $i -> $drv"
     case "$drv" in rtl88xxau_wfb|88XXau_wfb) found=1 ;; esac
 done
+
 echo
 if [ "$found" = 1 ]; then
     echo "*** SUCCESS — adapter bound to the patched driver ***"

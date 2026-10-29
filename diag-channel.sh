@@ -26,7 +26,9 @@ printf '%sbaseline%s\n' "$B" "$Z"
 echo "  kernel        : $(uname -r)"
 echo "  module        : $(modinfo -F version "$MOD" 2>/dev/null || echo '?')"
 echo "  dkms          : $(dkms status 2>/dev/null | grep -i 8812 | tr '\n' ' ' || echo 'not registered')"
-echo "  secure boot   : $(mokutil --sb-state 2>/dev/null | head -1 || echo 'mokutil not installed')"
+SB=$(mokutil --sb-state 2>/dev/null | head -1)
+[ -n "$SB" ] || SB=$(bootctl status 2>/dev/null | grep -m1 -i 'secure boot' | sed 's/^ *//')
+echo "  secure boot   : ${SB:-unknown (no mokutil or bootctl)}"
 echo "  regulatory    : $(iw reg get 2>/dev/null | grep -m1 country || echo '?')"
 BLOG="/var/lib/dkms/rtl8812au/5.2.20.2/build/make.log"
 if [ -f "$BLOG" ]; then

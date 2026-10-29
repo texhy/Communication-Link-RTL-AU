@@ -4,8 +4,8 @@ set -u
 source "$(dirname "$0")/lib.sh"
 need_root
 IFACE="${1:-$(find_radio 1 || true)}"
-pkill -f "$HERE/bin/wfb_rx" 2>/dev/null || true
-pkill -f "$HERE/bin/wfb_tx" 2>/dev/null || true
+pkill -f "$HERE/bin(-local)?/wfb_rx" 2>/dev/null || true
+pkill -f "$HERE/bin(-local)?/wfb_tx" 2>/dev/null || true
 [ -n "$IFACE" ] || exit 0
 ip link set "$IFACE" down 2>/dev/null || true
 iw dev "$IFACE" set type managed 2>/dev/null || true

@@ -28,6 +28,11 @@ sudo ./setup-driver.sh      # patched driver; the stock one cannot inject
 ./verify.sh                 # must reach "0 failed"
 ```
 
+On **Arch**, the same command works. It uses pacman, builds wfb-ng locally into
+`bin-local/` (the bundled binaries link Ubuntu library versions), and blacklists
+the in-kernel `rtw88_8812au` driver. Replug the adapter afterwards. Details are
+in the setup documents.
+
 ## Rehearse on one laptop (no second machine, no real radio)
 
 ```
@@ -110,7 +115,8 @@ That line is your instrument.
 | `make-gcs-bundle.sh` | build a tarball for the second machine |
 | `AGENT-SETUP.md` | role router -> drone or ground procedure |
 | `diag-channel.sh` | isolate the open channel-set crash |
-| `bin/` | wfb_tx, wfb_rx, wfb_tx_cmd (x86-64) |
+| `bin/` | wfb_tx, wfb_rx, wfb_tx_cmd (x86-64, Ubuntu) |
+| `build-wfb.sh` | build wfb-ng locally into `bin-local/` (Arch, or any distro where `bin/` will not run) |
 | `keys/` | drone.key + gs.key — one matched pair, copy both |
 
 ## Reference figures

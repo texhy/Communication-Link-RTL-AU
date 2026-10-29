@@ -18,6 +18,8 @@ mkdir -p "$STAGE/rtlu-wfb"
 cp "$HERE"/*.sh "$HERE/README.md" "$STAGE/rtlu-wfb/" 2>/dev/null || true
 cp -r "$HERE/bin" "$HERE/keys" "$STAGE/rtlu-wfb/"
 rm -f "$STAGE/rtlu-wfb/make-gcs-bundle.sh"
+# bin-local/ is linked against THIS machine's libraries; the other end runs
+# build-wfb.sh itself if bin/ does not suit it.
 
 if [ "$WITH_DRIVER" = 1 ]; then
     SRC="$HOME/rtl8812au"

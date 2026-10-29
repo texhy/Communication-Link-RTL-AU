@@ -70,6 +70,31 @@ build into a directory whose name has a space.
 `key was rejected by service`, Secure Boot is refusing the unsigned module and
 must be turned off in BIOS. Nothing works until then.
 
+### Arch Linux
+
+`setup-driver.sh` detects `pacman` and installs the Arch equivalents
+(`base-devel`, the `-headers` package matching the running kernel, `libsodium`,
+`libpcap`, `gst-plugins-{base,good,bad,ugly}`, `gst-libav`). Two further
+differences are handled automatically:
+
+- **The bundled `bin/` binaries do not run on Arch.** They link
+  `libsodium.so.23` and `libpcap.so.0.8`; Arch ships `.so.26` and `.so.1`.
+  `setup-driver.sh` calls `./build-wfb.sh`, which builds the same wfb-ng commit
+  (`3504a387`, the one `bin/` came from, so the wire protocol matches an Ubuntu
+  peer) into `bin-local/`. The scripts use `bin-local/` whenever it exists.
+  You can run `./build-wfb.sh` by itself, without sudo.
+- **The in-kernel `rtw88_8812au` driver (kernel 6.14 and later) claims the
+  adapter first.** It cannot inject frames, and while it holds the device
+  `88XXau_wfb` never binds. On some machines it also makes the adapter reset
+  about once a second. `setup-driver.sh` blacklists it in
+  `/etc/modprobe.d/wfb-rtw88-blacklist.conf`. **Unplug and replug the adapter
+  afterwards.**
+
+Arch kernels are much newer than the Ubuntu 6.8 this was built against, so
+the driver build in step 5 of `setup-driver.sh` is the most likely place to
+fail. If it does, keep the `make.log` tail it prints. `./build-wfb.sh` and
+`sudo ./selftest.sh` do not need the driver, so run them regardless.
+
 ## 4. Preflight gate
 
 ```bash

@@ -17,4 +17,4 @@ one of them end to end rather than switching between them.
 `README.md` is the short operating reference once both ends are built.
 
 Requirements either way: one RTL8812AU USB adapter per machine with both
-antennas fitted, Ubuntu, and the same `config.sh` settings on both ends.
+antennas fitted, Ubuntu or Arch Linux, and the same `config.sh` settings on both ends.

@@ -50,6 +50,8 @@ if [ -n "$IFACE" ]; then
     else
         w "not in monitor mode yet — that is what sudo ./radio.sh does"
     fi
+elif lsmod | grep -q '^rtw88_8812au'; then
+    f "the in-kernel rtw88_8812au driver holds the adapter — it cannot inject. Run sudo ./setup-driver.sh (it blacklists it), then replug"
 else
     f "no interface bound to the 8812AU driver"
 fi
@@ -78,6 +80,7 @@ done < <(iw dev 2>/dev/null | sed 's/^[[:space:]]*//')
 [ "$CONFLICT" = 0 ] || true
 
 head2 "wfb-ng"
+[ "$BIN" = "$HERE/bin-local" ] && ok "using locally built binaries in bin-local/"
 for b in wfb_tx wfb_rx; do
     if [ -x "$BIN/$b" ]; then
         ARCH=$(file -b "$BIN/$b" | grep -oE 'x86-64|aarch64|ARM' | head -1)
@@ -91,7 +94,7 @@ for b in wfb_tx wfb_rx; do
     fi
 done
 ldd "$BIN/wfb_tx" 2>/dev/null | grep -q 'not found' \
-    && f "wfb_tx has unmet libraries: $(ldd "$BIN/wfb_tx" | grep 'not found' | tr -d '\t')" \
+    && f "wfb_tx has unmet libraries: $(ldd "$BIN/wfb_tx" | grep 'not found' | tr -d '\t') — run ./build-wfb.sh" \
     || p "wfb_tx libraries all resolve (libsodium present)"
 "$BIN/wfb_rx" 2>&1 | grep -oE 'WFB-ng version [^ ,]+' | head -1 | while read -r v; do ok "$v"; done
 
