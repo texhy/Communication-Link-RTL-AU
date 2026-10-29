@@ -91,10 +91,17 @@ differences are handled automatically:
   `/etc/modprobe.d/wfb-rtw88-blacklist.conf`. **Unplug and replug the adapter
   afterwards.**
 
-Arch kernels are much newer than the Ubuntu 6.8 this was built against, so
-the driver build in step 5 of `setup-driver.sh` is the most likely place to
-fail. If it does, keep the `make.log` tail it prints. `./build-wfb.sh` and
-`sudo ./selftest.sh` do not need the driver, so run them regardless.
+- **svpcom's driver crashes the kernel on 7.x.** Recent kernels pass a
+  `struct wireless_dev *` to the key and station callbacks where they used to
+  pass a `struct net_device *`. The driver's Makefile turns
+  `incompatible-pointer-types` into a warning, so the module builds and loads,
+  and then oopses in `cfg80211_rtw_del_key` on the first `ip link set down`.
+  That thread still holds RTNL, so every network call on the machine
+  (NetworkManager, `ip`, `iw`) blocks until you **reboot**. Unplugging does not
+  clear it. `patches/rtl8812au-cfg80211-wdev-ops.patch` fixes this, and
+  `setup-driver.sh` applies it. The patch detects the API from the kernel's
+  own declarations, so it is a no-op on Ubuntu 6.8. **Gate:** the dkms build
+  log shows no `incompatible-pointer-types` warnings for `ioctl_cfg80211.c`.
 
 ## 4. Preflight gate
 

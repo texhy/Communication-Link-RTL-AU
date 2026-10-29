@@ -28,7 +28,7 @@ if command -v pacman >/dev/null; then
     KPKG="${KPKG:-linux}"
     echo "kernel package: $KPKG  -> headers: ${KPKG}-headers"
     pacman -S --needed --noconfirm dkms base-devel git "${KPKG}-headers" \
-                   libsodium libpcap iw v4l-utils util-linux \
+                   libsodium libpcap iw v4l-utils util-linux bc \
                    gstreamer gst-plugins-base gst-plugins-good \
                    gst-plugins-bad gst-plugins-ugly gst-libav \
         || echo "(pacman had problems — continuing)"
@@ -74,6 +74,22 @@ else
     sudo -u "$REAL_USER" git clone --depth 1 "$REPO" "$SRC" \
         || { echo "FAIL: no source and no network"; exit 1; }
 fi
+
+step "1b. local driver patches"
+# patches/*.patch fix the driver for kernels newer than upstream supports.
+# Each is applied once; one that is already in the tree is skipped.
+for pf in "$HERE"/patches/*.patch; do
+    [ -e "$pf" ] || continue
+    if (cd "$SRC" && git apply --check -R "$pf" 2>/dev/null); then
+        echo "already applied: $(basename "$pf")"
+    elif (cd "$SRC" && git apply "$pf"); then
+        echo "applied: $(basename "$pf")"
+        chown -R "$REAL_USER" "$SRC"
+    else
+        echo "FAIL: $(basename "$pf") does not apply to $SRC — driver source changed upstream?"
+        exit 1
+    fi
+done
 
 step "2. clear stale DKMS state"
 dkms remove -m "$NAME" -v "$VER" --all 2>/dev/null && echo "removed old registration" \
