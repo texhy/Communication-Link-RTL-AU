@@ -21,7 +21,7 @@ echo
 # linklog.py keeps a permanent timestamped record of every run in logs/.
 LOG="${WFB_LOG:-$HERE/wfb_rx.log}"
 echo "stats log : $LOG   (live plots: ./dashboard.py --open)"
-echo "run logs  : $HERE/logs/   (follow loss: tail -f logs/latest-loss.log)"
+echo "run logs  : $HERE/logs/   (follow loss: tail -f logs/latest-loss.txt)"
 echo
 "$BIN/wfb_rx" -p "$RADIO_PORT" -i "$LINK_ID" -u "$UDP_RX" -K "$KEYS/gs.key" "$IFACE" 2>&1 \
     | python3 -u "$HERE/linklog.py" --dir "$HERE/logs" \

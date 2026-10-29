@@ -5,15 +5,15 @@ gcs.sh pipes wfb_rx through this. Every input line is passed to stdout
 unchanged (so the terminal and wfb_rx.log look as before), and written to
 logs/ with the wall-clock time:
 
-    logs/<run>-raw.log    everything wfb_rx printed, timestamped
+    logs/<run>-raw.txt    everything wfb_rx printed, timestamped
     logs/<run>.csv        one row per second: RSSI/SNR per antenna,
                           packets, FEC recovered, lost, loss %, bitrate
-    logs/<run>-loss.log   human-readable: every second that lost packets,
+    logs/<run>-loss.txt   human-readable: every second that lost packets,
                           signal lost / back, session changes, and a summary
                           when the run ends
 
-logs/latest.csv and logs/latest-loss.log point at the current run, so
-    tail -f logs/latest-loss.log
+logs/latest.csv and logs/latest-loss.txt point at the current run, so
+    tail -f logs/latest-loss.txt
 follows packet loss live.
 
 Usage:  wfb_rx ... 2>&1 | ./linklog.py [--dir logs]
@@ -40,11 +40,11 @@ class Recorder:
         os.makedirs(d, exist_ok=True)
         self.run = now().strftime("%Y%m%d-%H%M%S")
         base = os.path.join(d, self.run)
-        self.paths = [base + "-raw.log", base + ".csv", base + "-loss.log"]
+        self.paths = [base + "-raw.txt", base + ".csv", base + "-loss.txt"]
         self.raw = open(self.paths[0], "w", buffering=1)
         self.csvf = open(self.paths[1], "w", buffering=1, newline="")
         self.loss = open(self.paths[2], "w", buffering=1)
-        for name, target in (("latest.csv", self.paths[1]), ("latest-loss.log", self.paths[2])):
+        for name, target in (("latest.csv", self.paths[1]), ("latest-loss.txt", self.paths[2])):
             link = os.path.join(d, name)
             try:
                 if os.path.islink(link) or os.path.exists(link):
@@ -76,7 +76,7 @@ class Recorder:
         uid, gid = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
         if uid is None:
             return
-        for p in [d] + self.paths + [os.path.join(d, "latest.csv"), os.path.join(d, "latest-loss.log")]:
+        for p in [d] + self.paths + [os.path.join(d, "latest.csv"), os.path.join(d, "latest-loss.txt")]:
             try:
                 os.lchown(p, int(uid), int(gid))
             except OSError:

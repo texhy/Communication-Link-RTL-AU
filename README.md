@@ -89,11 +89,11 @@ Every run is also kept in `logs/` by `linklog.py`, with wall-clock times:
 | file | contents |
 |---|---|
 | `logs/<run>.csv` | one row per second: RSSI/SNR per antenna, received, FEC recovered, lost, loss %, Mbit/s |
-| `logs/<run>-loss.log` | each second that lost packets, signal lost/back, and a summary when `gcs.sh` stops |
-| `logs/<run>-raw.log` | everything `wfb_rx` printed, timestamped |
+| `logs/<run>-loss.txt` | each second that lost packets, signal lost/back, and a summary when `gcs.sh` stops |
+| `logs/<run>-raw.txt` | everything `wfb_rx` printed, timestamped |
 
-Follow packet loss live with `tail -f logs/latest-loss.log`. `latest.csv` and
-`latest-loss.log` always point at the current run.
+Follow packet loss live with `tail -f logs/latest-loss.txt`. `latest.csv` and
+`latest-loss.txt` always point at the current run.
 
 - **packets in rising** — frames are arriving
 - **fec_rec rising** — packets are being *rebuilt* from parity. The link works
