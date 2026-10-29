@@ -107,7 +107,7 @@ That line is your instrument.
 | `drone.sh` / `gcs.sh` | wfb_tx / wfb_rx |
 | `camera.sh` / `view.sh` | video in / video out |
 | `cleanup.sh` | adapter back to normal wifi |
-| `make-gcs-bundle.sh` | build a tarball for the second machine |
+| `make-bundle.sh` | build a tarball for the other machine (either role) |
 | `AGENT-SETUP.md` | role router -> drone or ground procedure |
 | `diag-channel.sh` | isolate the open channel-set crash |
 | `bin/` | wfb_tx, wfb_rx, wfb_tx_cmd (x86-64) |
