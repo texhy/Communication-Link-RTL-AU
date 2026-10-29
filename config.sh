@@ -15,14 +15,14 @@ TXPOWER_MBM="${TXPOWER_MBM:-3000}"  # 3000 mBm = 30 dBm
 # ---------- wfb-ng ----------
 RADIO_PORT="${RADIO_PORT:-0}"       # logical stream id; must match both ends
 LINK_ID="${LINK_ID:-0}"             # must match both ends
-# k=4/n=6 rather than 8/12: same 50% overhead and same 33% loss tolerance, but
-# a block completes in half the packets, so the transmitter waits half as long
-# before it can send one. Pure latency win. Smaller blocks recover slightly
-# less well from a long burst of loss, since a burst is more likely to take
-# 3 of 6 than 5 of 12.
+# 8/12, NOT 4/6. Both tolerate 33% loss on average, but RF loss arrives in
+# BURSTS, and the two behave nothing alike under one: a 12-packet block
+# survives any 4 lost, while a 6-packet block dies if 3 go together -- which is
+# exactly what a burst does. 4/6 was tried and produced visible packet loss on
+# a link that had none at 8/12. The latency saved was not worth it.
 # Drone-side only: wfb_rx has no -k/-n, it reads them from the session packet.
-FEC_K="${FEC_K:-4}"                 # data packets per block
-FEC_N="${FEC_N:-6}"                 # total per block (4 data + 2 parity)
+FEC_K="${FEC_K:-8}"                 # data packets per block
+FEC_N="${FEC_N:-12}"                # total per block (8 data + 4 parity)
 MCS="${MCS:-1}"                     # 1 = QPSK 1/2, ~13 Mbit/s in 20 MHz
 WFB_BW="${WFB_BW:-20}"              # MHz, must agree with BANDWIDTH above
 UDP_TX="${UDP_TX:-5602}"            # camera writes here, wfb_tx reads it
@@ -32,7 +32,7 @@ UDP_RX="${UDP_RX:-5600}"            # wfb_rx writes here, viewer reads it
 # FEC_K packets. 0 = wait forever for a full block, which is fine while the
 # encoder is busy but adds delay whenever the scene goes quiet and the bitrate
 # drops. 5-15 ms bounds that. Costs a little efficiency.
-FEC_TIMEOUT="${FEC_TIMEOUT:-10}"
+FEC_TIMEOUT="${FEC_TIMEOUT:-20}"
 
 # ---------- camera (drone side) ----------
 # "auto" picks a device that supports the mode below, preferring an external
