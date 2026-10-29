@@ -84,6 +84,17 @@ That line is your instrument.
 `gcs.sh` also writes it to `wfb_rx.log`. Run `./dashboard.py --open` beside it
 to plot it live in a browser on http://127.0.0.1:8088/ (Python standard library only).
 
+Every run is also kept in `logs/` by `linklog.py`, with wall-clock times:
+
+| file | contents |
+|---|---|
+| `logs/<run>.csv` | one row per second: RSSI/SNR per antenna, received, FEC recovered, lost, loss %, Mbit/s |
+| `logs/<run>-loss.log` | each second that lost packets, signal lost/back, and a summary when `gcs.sh` stops |
+| `logs/<run>-raw.log` | everything `wfb_rx` printed, timestamped |
+
+Follow packet loss live with `tail -f logs/latest-loss.log`. `latest.csv` and
+`latest-loss.log` always point at the current run.
+
 - **packets in rising** — frames are arriving
 - **fec_rec rising** — packets are being *rebuilt* from parity. The link works
   but is spending margin. Fine briefly, a warning if constant.
@@ -115,6 +126,7 @@ to plot it live in a browser on http://127.0.0.1:8088/ (Python standard library 
 | `drone.sh` / `gcs.sh` | wfb_tx / wfb_rx |
 | `camera.sh` / `view.sh` | video in / video out |
 | `cleanup.sh` | adapter back to normal wifi |
+| `linklog.py` | permanent per-run logs in `logs/` (called by `gcs.sh`) |
 | `dashboard.py` | live plots of RSSI, SNR, FEC and bitrate from `wfb_rx.log` (`./dashboard.py --open`, ground side) |
 | `make-gcs-bundle.sh` | build a tarball for the second machine |
 | `AGENT-SETUP.md` | role router -> drone or ground procedure |

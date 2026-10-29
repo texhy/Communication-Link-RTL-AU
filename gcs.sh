@@ -17,10 +17,13 @@ iw dev "$IFACE" info | grep -q 'type monitor' || die "$IFACE is not in monitor m
 echo "ground station : $IFACE -> UDP $UDP_RX"
 echo "radio port $RADIO_PORT, link id $LINK_ID"
 echo
-# Stats also go to wfb_rx.log (truncated each run) for ./dashboard.py.
+# Stats also go to wfb_rx.log (truncated each run) for ./dashboard.py, and
+# linklog.py keeps a permanent timestamped record of every run in logs/.
 LOG="${WFB_LOG:-$HERE/wfb_rx.log}"
 echo "stats log : $LOG   (live plots: ./dashboard.py --open)"
+echo "run logs  : $HERE/logs/   (follow loss: tail -f logs/latest-loss.log)"
 echo
 "$BIN/wfb_rx" -p "$RADIO_PORT" -i "$LINK_ID" -u "$UDP_RX" -K "$KEYS/gs.key" "$IFACE" 2>&1 \
+    | python3 -u "$HERE/linklog.py" --dir "$HERE/logs" \
     | tee "$LOG"
 exit "${PIPESTATUS[0]}"
