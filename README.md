@@ -81,6 +81,9 @@ All of it lives in `config.sh`. Override per-run instead of editing:
 
 That line is your instrument.
 
+`gcs.sh` also writes it to `wfb_rx.log`. Run `./dashboard.py --open` beside it
+to plot it live in a browser on http://127.0.0.1:8088/ (Python standard library only).
+
 - **packets in rising** — frames are arriving
 - **fec_rec rising** — packets are being *rebuilt* from parity. The link works
   but is spending margin. Fine briefly, a warning if constant.
@@ -112,6 +115,7 @@ That line is your instrument.
 | `drone.sh` / `gcs.sh` | wfb_tx / wfb_rx |
 | `camera.sh` / `view.sh` | video in / video out |
 | `cleanup.sh` | adapter back to normal wifi |
+| `dashboard.py` | live plots of RSSI, SNR, FEC and bitrate from `wfb_rx.log` (`./dashboard.py --open`, ground side) |
 | `make-gcs-bundle.sh` | build a tarball for the second machine |
 | `AGENT-SETUP.md` | role router -> drone or ground procedure |
 | `patches/` | driver fixes applied by `setup-driver.sh` (kernel 7.x cfg80211 API) |

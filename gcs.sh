@@ -17,4 +17,10 @@ iw dev "$IFACE" info | grep -q 'type monitor' || die "$IFACE is not in monitor m
 echo "ground station : $IFACE -> UDP $UDP_RX"
 echo "radio port $RADIO_PORT, link id $LINK_ID"
 echo
-exec "$BIN/wfb_rx" -p "$RADIO_PORT" -i "$LINK_ID" -u "$UDP_RX" -K "$KEYS/gs.key" "$IFACE"
+# Stats also go to wfb_rx.log (truncated each run) for ./dashboard.py.
+LOG="${WFB_LOG:-$HERE/wfb_rx.log}"
+echo "stats log : $LOG   (live plots: ./dashboard.py --open)"
+echo
+"$BIN/wfb_rx" -p "$RADIO_PORT" -i "$LINK_ID" -u "$UDP_RX" -K "$KEYS/gs.key" "$IFACE" 2>&1 \
+    | tee "$LOG"
+exit "${PIPESTATUS[0]}"
