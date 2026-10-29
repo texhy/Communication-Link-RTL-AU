@@ -23,7 +23,13 @@ LINK_ID="${LINK_ID:-0}"             # must match both ends
 # Drone-side only: wfb_rx has no -k/-n, it reads them from the session packet.
 FEC_K="${FEC_K:-8}"                 # data packets per block
 FEC_N="${FEC_N:-12}"                # total per block (8 data + 4 parity)
-MCS="${MCS:-1}"                     # 1 = QPSK 1/2, ~13 Mbit/s in 20 MHz
+# MCS 3 = 16QAM 1/2, ~26 Mbit/s in 20 MHz, needs ~13 dB SNR.
+# Measured 22.8 dB on both antennas at bench distance, so +9.8 dB margin.
+# Halves airtime vs MCS 1 (62% -> 31%), which cuts driver queueing delay and
+# leaves room for a higher framerate.
+# DROP THIS BACK for range work: that margin is what buys distance. MCS 1
+# needs only ~8 dB and is the right choice once the link is long.
+MCS="${MCS:-3}"                     # 3 = 16QAM 1/2, ~26 Mbit/s in 20 MHz
 WFB_BW="${WFB_BW:-20}"              # MHz, must agree with BANDWIDTH above
 UDP_TX="${UDP_TX:-5602}"            # camera writes here, wfb_tx reads it
 UDP_RX="${UDP_RX:-5600}"            # wfb_rx writes here, viewer reads it
