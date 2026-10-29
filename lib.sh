@@ -44,7 +44,10 @@ pick_encoder() {
     elif gst-inspect-1.0 vaapih264enc >/dev/null 2>&1; then
         echo "vaapih264enc rate-control=cbr bitrate=$br keyframe-period=15 max-bframes=0|vaapih264enc (GPU, legacy)"
     else
-        echo "x264enc tune=zerolatency speed-preset=ultrafast bitrate=$br key-int-max=15 bframes=0|x264enc (CPU)"
+        # sliced-threads is what tune=zerolatency should already set, but say it
+        # explicitly: frame threading in the ENCODER delays output the same way
+        # it does in the decoder.
+        echo "x264enc tune=zerolatency speed-preset=ultrafast bitrate=$br key-int-max=15 bframes=0 sliced-threads=true|x264enc (CPU, sliced)"
     fi
 }
 

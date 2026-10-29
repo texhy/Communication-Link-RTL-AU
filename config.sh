@@ -22,6 +22,12 @@ WFB_BW="${WFB_BW:-20}"              # MHz, must agree with BANDWIDTH above
 UDP_TX="${UDP_TX:-5602}"            # camera writes here, wfb_tx reads it
 UDP_RX="${UDP_RX:-5600}"            # wfb_rx writes here, viewer reads it
 
+# Flush a partly-filled FEC block after this many ms instead of waiting for all
+# FEC_K packets. 0 = wait forever for a full block, which is fine while the
+# encoder is busy but adds delay whenever the scene goes quiet and the bitrate
+# drops. 5-15 ms bounds that. Costs a little efficiency.
+FEC_TIMEOUT="${FEC_TIMEOUT:-10}"
+
 # ---------- camera (drone side) ----------
 # "auto" picks a device that supports the mode below, preferring an external
 # camera over a built-in one. Override with e.g. CAM=/dev/video0 if it guesses
@@ -33,4 +39,5 @@ CAM_FPS="${CAM_FPS:-30}"
 CAM_BITRATE="${CAM_BITRATE:-4000}"  # kbit/s
 
 # ---------- viewer (ground side) ----------
-JITTER_MS="${JITTER_MS:-30}"        # 0 = lowest latency, stutters on loss
+JITTER_MS="${JITTER_MS:-10}"        # 0 = lowest latency, stutters on loss.
+                                    # Was 30; each ms here is a ms of delay.
