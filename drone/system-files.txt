@@ -1,0 +1,29 @@
+# The in-tree rtw88 driver claims the RTL8812AU on kernels >= ~6.15, fails to
+# download firmware (write 0x1000 ... failed: -71) and knocks the adapter off
+# the USB bus entirely -- observed as 8 re-enumeration cycles 1.15 s apart,
+# then lsusb shows nothing and it looks like dead hardware.
+#
+# rtw88 also cannot INJECT, which is the one thing wfb-ng needs, so it is
+# useless for this adapter even when it works. 88XXau_wfb must win instead.
+#
+# Safe here: wlan0 is brcmfmac (Broadcom), there are no Realtek PCI devices,
+# and the only Realtek USB device is this adapter. rtw88_core and rtw88_usb
+# are deliberately NOT blacklisted -- they are shared infrastructure.
+blacklist rtw88_8812au
+blacklist rtw88_8812a
+blacklist rtw88_8814au
+install rtw88_8812au /bin/false
+install rtw88_8812a /bin/false
+--- sysctl ---
+# Named 99- deliberately: the wfb-ng package ships 98-wifibroadcast.conf
+# setting 5000000, which sorts AFTER 98-wfb-ng and would win. We need the
+# larger buffer for H.264 keyframe bursts (49 packets at once, measured).
+# The package file is left untouched.
+# H.264 delivers a whole frame into the socket at once: measured 20 packets for
+# a P-frame and 49 for a keyframe on this camera. The default receive buffer
+# cannot hold a burst that size, so packets are dropped before wfb_tx ever sees
+# them -- it reported 2.85 Mbit/s arriving when the encoder had produced 4.2.
+# wfb-ng's own guidance is 25 MB.
+net.core.rmem_max = 26214400
+net.core.rmem_default = 26214400
+net.core.wmem_max = 26214400
