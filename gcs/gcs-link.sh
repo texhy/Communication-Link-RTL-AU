@@ -16,7 +16,10 @@ CHANNEL="${CHANNEL:-165}"      # MUST match the drone
 BANDWIDTH="${BANDWIDTH:-HT20}"
 LINK_ID="${LINK_ID:-0}"
 UDP_VIDEO=5600
-UDP_TELEM=5601
+# Local only -- the radio contract is "port 1", not this number. NOT 5601: an
+# RTP receiver on 5600 opens 5601 for RTCP, and ffmpeg/ffplay fail outright
+# ("bind failed: Address already in use") when telem already holds it.
+UDP_TELEM="${UDP_TELEM:-5610}"
 KEY="$HERE/gs.key"
 # wfb_rx: the system one if installed, else the per-machine build from
 # ../build-wfb.sh (Arch has no wfb-ng package).
@@ -93,7 +96,7 @@ start)
   # video stats also go through linklog.py: permanent per-run logs in ../logs/
   if [ -f "$HERE/../linklog.py" ]; then
     ( "$WFB_RX" -p 0 -i "$LINK_ID" -u $UDP_VIDEO -K "$KEY" -R 26214400 "$IFACE" 2>&1 \
-        | python3 -u "$HERE/../linklog.py" --dir "$HERE/../logs" > $VIDEO_LOG 2>&1 ) &
+        | python3 -u "$HERE/../linklog.py" --dir "$HERE/../logs" > $VIDEO_LOG 2>&1 ) </dev/null >/dev/null 2>&1 &
   else
     "$WFB_RX" -p 0 -i "$LINK_ID" -u $UDP_VIDEO -K "$KEY" -R 26214400 "$IFACE" > $VIDEO_LOG 2>&1 &
   fi
