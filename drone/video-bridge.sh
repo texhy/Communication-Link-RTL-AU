@@ -17,5 +17,11 @@ echo "udp     : 127.0.0.1:$UDP_VIDEO  (rtp, pt 96)"
 
 ARGS=(-hide_banner -loglevel warning -i "$FIFO")
 [ -n "$OUT" ] && ARGS+=(-c copy -movflags +frag_keyframe+empty_moov+default_base_moof -f mp4 "$OUT")
-ARGS+=(-c copy -f rtp -payload_type 96 "udp://127.0.0.1:$UDP_VIDEO?pkt_size=1400")
+# h264_mp4toannexb on the radio output only: the tracker writes MP4, where the
+# SPS/PPS live once in the file header (avcC) and -c copy to RTP never sends
+# them in-band. A ground station that joins after the stream started -- which
+# is always -- then fails with "non-existing PPS 0" and shows nothing. The
+# filter converts to Annex B and puts SPS/PPS before every keyframe. Still no
+# re-encode. Tested: late receiver 0/120 frames without it, 120/120 with it.
+ARGS+=(-c copy -bsf:v h264_mp4toannexb -f rtp -payload_type 96 "udp://127.0.0.1:$UDP_VIDEO?pkt_size=1400")
 exec ffmpeg "${ARGS[@]}"
