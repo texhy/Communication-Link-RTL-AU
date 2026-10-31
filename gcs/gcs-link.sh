@@ -44,28 +44,46 @@ view)
   # thread-type=slice is the single biggest latency win here. The default
   # 'auto' picks FRAME threading, which holds one frame per core before
   # emitting the first -- ~260 ms on an 8-core laptop, and nothing logs it.
+  #
+  # rtp-relay.py sits in front of either player: it forwards each packet at
+  # once, then measures frame delay for ../dashboard.py. It also keeps ffplay
+  # off port 5601 -- ffplay's RTP input binds port+1 for RTCP, which is telem's.
+  SRC=$UDP_VIDEO
+  if [ -f "$HERE/rtp-relay.py" ]; then
+    SRC=5620
+    python3 -I "$HERE/rtp-relay.py" --in $UDP_VIDEO --out $SRC --log /tmp/gcs-latency.log &
+    RPID=$!; trap 'kill $RPID 2>/dev/null' EXIT
+  fi
   if gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
-    exec gst-launch-1.0 udpsrc port=$UDP_VIDEO caps="$CAPS" \
+    gst-launch-1.0 udpsrc port=$SRC caps="$CAPS" \
       ! rtpjitterbuffer latency=50 \
       ! rtph264depay ! h264parse \
       ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
       ! videoconvert ! autovideosink sync=false
+    exit $?
   else
-    # No gstreamer: ffplay. RTP with dynamic payload 96 needs an SDP to name
-    # the codec, and ffplay's RTP input binds port+1 for RTCP -- telem's 5601.
-    # So relay to a free even port pair and play an SDP pointing there.
-    RELAY=5620
-    SDP="${XDG_RUNTIME_DIR:-/tmp}/gcs-video.sdp"
-    printf 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=wfb-ng\nc=IN IP4 127.0.0.1\nt=0 0\nm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\n' \
-      "$RELAY" > "$SDP"
-    echo "(gstreamer missing -- ffplay via SDP, relayed UDP $UDP_VIDEO -> $RELAY)"
-    # rtp-relay.py also measures the delay the link adds, for ../dashboard.py
-    python3 -I "$HERE/rtp-relay.py" --in $UDP_VIDEO --out $RELAY --log /tmp/gcs-latency.log &
-    RPID=$!; trap 'kill $RPID 2>/dev/null' EXIT
-    # -threads 1: same reason as max-threads=1 above
-    ffplay -hide_banner -loglevel warning -protocol_whitelist file,udp,rtp \
-      -fflags nobuffer -flags low_delay -framedrop -sync ext -threads 1 \
-      -window_title "wfb-ng ground" -i "$SDP"
+    echo "*** GSTREAMER MISSING -- falling back to ffplay ***"
+    echo "    ffplay buffers far more than gstreamer and cannot do slice-threaded"
+    echo "    decoding, which is worth ~260 ms on a multi-core laptop."
+    echo "    On Arch, fix it properly with:"
+    echo "      sudo pacman -S --needed gstreamer gst-plugins-base gst-plugins-good gst-libav"
+    echo
+    # An SDP is required: RTP carries no stream description, and ffplay has no
+    # caps mechanism the way gstreamer does.
+    SDP=$(mktemp /tmp/wfb-XXXX.sdp)
+    cat > "$SDP" <<SDPEOF
+v=0
+o=- 0 0 IN IP4 127.0.0.1
+s=wfb
+c=IN IP4 0.0.0.0
+t=0 0
+m=video $SRC RTP/AVP 96
+a=rtpmap:96 H264/90000
+SDPEOF
+    ffplay -hide_banner -loglevel warning \
+      -fflags nobuffer+discardcorrupt -flags low_delay -avioflags direct \
+      -probesize 32 -analyzeduration 0 -sync ext -framedrop -threads 1 \
+      -protocol_whitelist file,udp,rtp -window_title "wfb-ng ground" -i "$SDP"
     exit $?
   fi
   ;;
