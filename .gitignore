@@ -7,3 +7,5 @@ selftest-frame.jpg
 bin/
 # per-run link logs written by linklog.py
 logs/
+# old per-machine build dir, superseded by bin/
+bin-local/
