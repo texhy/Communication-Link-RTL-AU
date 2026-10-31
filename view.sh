@@ -71,7 +71,7 @@ if [ "$J" = 0 ]; then
         ! videoconvert ! $SINK sync=false
 else
     exec gst-launch-1.0 udpsrc port="$UDP_RX" caps="$CAPS" \
-        ! rtpjitterbuffer latency="$J" drop-on-latency=true \
+        ! rtpjitterbuffer latency="$J" \
         ! rtph264depay ! h264parse ! $DEC \
         ! videoconvert ! $SINK sync=false
 fi

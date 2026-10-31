@@ -46,7 +46,7 @@ view)
   # emitting the first -- ~260 ms on an 8-core laptop, and nothing logs it.
   if gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
     exec gst-launch-1.0 udpsrc port=$UDP_VIDEO caps="$CAPS" \
-      ! rtpjitterbuffer latency=10 drop-on-latency=true \
+      ! rtpjitterbuffer latency=50 \
       ! rtph264depay ! h264parse \
       ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
       ! videoconvert ! autovideosink sync=false

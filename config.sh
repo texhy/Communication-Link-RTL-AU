@@ -54,5 +54,5 @@ CAM_FPS="${CAM_FPS:-60}"
 CAM_BITRATE="${CAM_BITRATE:-4000}"  # kbit/s
 
 # ---------- viewer (ground side) ----------
-JITTER_MS="${JITTER_MS:-10}"        # 0 = lowest latency, stutters on loss.
+JITTER_MS="${JITTER_MS:-50}"        # reorder tolerance. NEVER pair with drop-on-latency.
                                     # Was 30; each ms here is a ms of delay.
