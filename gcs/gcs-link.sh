@@ -30,15 +30,26 @@ find_radio() {
 
 case "${1:-start}" in
 view)
-  CAPS='application/x-rtp,media=(string)video,clock-rate=(int)90000,encoding-name=(string)H264'
-  # thread-type=slice is the single biggest latency win available here. The
-  # default 'auto' picks FRAME threading, which holds one frame per core before
-  # emitting the first -- ~260 ms on an 8-core laptop, and nothing logs it.
-  exec gst-launch-1.0 udpsrc port=$UDP_VIDEO caps="$CAPS" \
-    ! rtpjitterbuffer latency=10 drop-on-latency=true \
-    ! rtph264depay ! h264parse \
-    ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
-    ! videoconvert ! autovideosink sync=false
+  # The drone sends MPEG-TS, not RTP. RTP was tried first and failed: ffmpeg
+  # puts the SPS/PPS parameter sets in the SDP once at startup, but wfb-ng is
+  # stateless broadcast -- the ground station joins mid-stream, never sees
+  # them, and every frame dies with "non-existing PPS 0 referenced" even on a
+  # perfect link. Measured: 13 keyframes in 10 s carrying zero SPS and zero
+  # PPS. MPEG-TS carries them in-band at every keyframe and is self-describing,
+  # so a receiver can join at any moment. No SDP, no caps.
+  if gst-inspect-1.0 tsdemux >/dev/null 2>&1 && gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
+    # thread-type=slice is the single biggest latency win available here. The
+    # default 'auto' picks FRAME threading, which holds one frame per core
+    # before emitting the first -- ~260 ms on an 8-core laptop, unlogged.
+    exec gst-launch-1.0 udpsrc port=$UDP_VIDEO ! tsdemux ! h264parse \
+      ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
+      ! videoconvert ! autovideosink sync=false
+  else
+    echo "(gstreamer tsdemux missing -- falling back to ffplay)"
+    exec ffplay -hide_banner -loglevel warning \
+      -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 \
+      "udp://0.0.0.0:$UDP_VIDEO?fifo_size=1000000&overrun_nonfatal=1"
+  fi
   ;;
 telem)
   exec python3 -c "

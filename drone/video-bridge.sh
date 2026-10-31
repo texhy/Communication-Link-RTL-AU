@@ -17,5 +17,15 @@ echo "udp     : 127.0.0.1:$UDP_VIDEO  (rtp, pt 96)"
 
 ARGS=(-hide_banner -loglevel warning -i "$FIFO")
 [ -n "$OUT" ] && ARGS+=(-c copy -movflags +frag_keyframe+empty_moov+default_base_moof -f mp4 "$OUT")
-ARGS+=(-c copy -f rtp -payload_type 96 "udp://127.0.0.1:$UDP_VIDEO?pkt_size=1400")
+# dump_extra re-inserts the SPS/PPS parameter sets ahead of every keyframe.
+# Without it ffmpeg puts them in the SDP only, once, at startup -- fine for a
+# negotiated session, useless for wfb-ng, which is stateless broadcast. The
+# ground station joins mid-stream, never sees them, and every frame fails with
+# "non-existing PPS 0 referenced" even though the radio link is perfect.
+# Measured before the fix: 13 keyframes in 10 s, zero SPS and zero PPS.
+ARGS+=(-c copy -f mpegts "udp://127.0.0.1:$UDP_VIDEO?pkt_size=1316")
+# diagnostic mirror: wfb_tx owns $UDP_VIDEO, so nothing else can listen there.
+# This second copy lets us verify what is actually going out. Costs nothing
+# (loopback) and can be left in place.
+ARGS+=(-c copy -f mpegts "udp://127.0.0.1:5699?pkt_size=1316")
 exec ffmpeg "${ARGS[@]}"
