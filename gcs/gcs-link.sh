@@ -12,7 +12,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export PATH=$PATH:/usr/sbin:/sbin
 
-CHANNEL="${CHANNEL:-165}"      # MUST match the drone
+CHANNEL="${CHANNEL:-173}"      # MUST match the drone
 BANDWIDTH="${BANDWIDTH:-HT20}"
 LINK_ID="${LINK_ID:-0}"
 UDP_VIDEO=5600
@@ -34,51 +34,41 @@ find_radio() {
 
 case "${1:-start}" in
 view)
-  # The drone sends MPEG-TS, not RTP. RTP was tried first and failed: ffmpeg
-  # puts the SPS/PPS parameter sets in the SDP once at startup, but wfb-ng is
-  # stateless broadcast -- the ground station joins mid-stream, never sees
-  # them, and every frame dies with "non-existing PPS 0 referenced" even on a
-  # perfect link. Measured: 13 keyframes in 10 s carrying zero SPS and zero
-  # PPS. MPEG-TS carries them in-band at every keyframe and is self-describing,
-  # so a receiver can join at any moment. No SDP, no caps.
+  CAPS='application/x-rtp,media=(string)video,clock-rate=(int)90000,encoding-name=(string)H264,payload=(int)96'
+  # The drone sends RTP with SPS/PPS re-inserted before every IDR frame
+  # (h264parse config-interval=-1 on its side). MPEG-TS was tried in between
+  # and reverted: it carried the parameter sets fine but its demuxer buffers to
+  # align PAT/PMT and PCR before emitting anything, which cost about a second
+  # of latency. TS is built for broadcast television, not a low-latency link.
   #
-  # Detect rather than assume: a drone running an older video-bridge sends RTP
-  # (with in-band SPS/PPS via h264_mp4toannexb), and a viewer expecting TS then
-  # fails with "Invalid data found". First byte 0x47 = TS sync, 0x80 = RTP v2.
-  FMT=$(timeout 6 python3 -I -c "
-import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(('0.0.0.0',$UDP_VIDEO)); s.settimeout(5)
-try: d=s.recv(4096); print('ts' if d[0]==0x47 else 'rtp' if d[0]>>6==2 else 'unknown')
-except Exception: print('none')" 2>/dev/null)
-  echo "stream on UDP $UDP_VIDEO: ${FMT:-none}"
-  case "$FMT" in none|"") echo "  nothing arriving -- is the drone transmitting, and on channel $CHANNEL?";; esac
-  if [ "$FMT" = rtp ]; then
-    # ffplay's RTP input insists on binding port+1 for RTCP, which is telem's
-    # 5601. Relay to an even port pair that is free and play from there.
+  # thread-type=slice is the single biggest latency win here. The default
+  # 'auto' picks FRAME threading, which holds one frame per core before
+  # emitting the first -- ~260 ms on an 8-core laptop, and nothing logs it.
+  if gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
+    exec gst-launch-1.0 udpsrc port=$UDP_VIDEO caps="$CAPS" \
+      ! rtpjitterbuffer latency=10 drop-on-latency=true \
+      ! rtph264depay ! h264parse \
+      ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
+      ! videoconvert ! autovideosink sync=false
+  else
+    # No gstreamer: ffplay. RTP with dynamic payload 96 needs an SDP to name
+    # the codec, and ffplay's RTP input binds port+1 for RTCP -- telem's 5601.
+    # So relay to a free even port pair and play an SDP pointing there.
     RELAY=5620
+    SDP="${XDG_RUNTIME_DIR:-/tmp}/gcs-video.sdp"
     printf 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=wfb-ng\nc=IN IP4 127.0.0.1\nt=0 0\nm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\n' \
-      "$RELAY" > "${XDG_RUNTIME_DIR:-/tmp}/gcs-video.sdp"
+      "$RELAY" > "$SDP"
+    echo "(gstreamer missing -- ffplay via SDP, relayed UDP $UDP_VIDEO -> $RELAY)"
     python3 -I -c "
 import socket; i=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); i.bind(('0.0.0.0',$UDP_VIDEO))
 o=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 while True: o.sendto(i.recv(4096),('127.0.0.1',$RELAY))" &
     RPID=$!; trap 'kill $RPID 2>/dev/null' EXIT
+    # -threads 1: same reason as max-threads=1 above
     ffplay -hide_banner -loglevel warning -protocol_whitelist file,udp,rtp \
       -fflags nobuffer -flags low_delay -framedrop -sync ext -threads 1 \
-      -window_title "wfb-ng ground (RTP)" -i "${XDG_RUNTIME_DIR:-/tmp}/gcs-video.sdp"
+      -window_title "wfb-ng ground" -i "$SDP"
     exit $?
-  fi
-  if gst-inspect-1.0 tsdemux >/dev/null 2>&1 && gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
-    # thread-type=slice is the single biggest latency win available here. The
-    # default 'auto' picks FRAME threading, which holds one frame per core
-    # before emitting the first -- ~260 ms on an 8-core laptop, unlogged.
-    exec gst-launch-1.0 udpsrc port=$UDP_VIDEO ! tsdemux ! h264parse \
-      ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
-      ! videoconvert ! autovideosink sync=false
-  else
-    echo "(gstreamer tsdemux missing -- falling back to ffplay)"
-    exec ffplay -hide_banner -loglevel warning -f mpegts \
-      -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 -threads 1 \
-      "udp://0.0.0.0:$UDP_VIDEO?fifo_size=1000000&overrun_nonfatal=1"
   fi
   ;;
 telem)
