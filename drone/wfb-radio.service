@@ -1,17 +1,14 @@
 [Unit]
-Description=wfb-ng: put wlan1 into monitor mode
+Description=wfb-ng: hold wlan1 in monitor mode
 After=network-pre.target systemd-udev-settle.service
 Wants=network-pre.target
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+Type=simple
 # the adapter can take a few seconds to enumerate after a cold boot
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -d /sys/class/net/wlan1 ] && exit 0; sleep 1; done; exit 1'
-ExecStart=/home/ali/wfblink/radio.sh
-# the driver occasionally needs a second pass; radio.sh retries internally,
-# but a full restart covers a cold-boot race the retries cannot
-Restart=on-failure
+ExecStart=/home/ali/wfblink/radio-hold.sh
+Restart=always
 RestartSec=5
 
 [Install]
