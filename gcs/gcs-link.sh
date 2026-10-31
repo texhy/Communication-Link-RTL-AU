@@ -18,6 +18,10 @@ LINK_ID="${LINK_ID:-0}"
 UDP_VIDEO=5600
 UDP_TELEM=5601
 KEY="$HERE/gs.key"
+# wfb_rx: the system one if installed, else the per-machine build from
+# ../build-wfb.sh (Arch has no wfb-ng package).
+WFB_RX="${WFB_RX:-$(command -v wfb_rx || echo "$HERE/../bin/wfb_rx")}"
+VIDEO_LOG=/tmp/gcs-video.log
 
 find_radio() {
   for d in /sys/class/net/*; do
@@ -30,6 +34,10 @@ find_radio() {
 
 case "${1:-start}" in
 view)
+  # No gstreamer plugins here? ../view.sh falls back to ffplay on the same port.
+  if ! gst-inspect-1.0 avdec_h264 >/dev/null 2>&1 && [ -x "$HERE/../view.sh" ]; then
+    UDP_RX=$UDP_VIDEO exec "$HERE/../view.sh" 0
+  fi
   CAPS='application/x-rtp,media=(string)video,clock-rate=(int)90000,encoding-name=(string)H264'
   # thread-type=slice is the single biggest latency win available here. The
   # default 'auto' picks FRAME threading, which holds one frame per core before
@@ -64,6 +72,7 @@ start)
   IFACE="${IFACE:-$(find_radio)}"
   [ -n "$IFACE" ] || { echo "no RTL8812AU found"; exit 1; }
   [ -r "$KEY" ] || { echo "missing $KEY -- copy it from the drone"; exit 1; }
+  [ -x "$WFB_RX" ] || { echo "no wfb_rx -- run ../build-wfb.sh first"; exit 1; }
 
   echo "radio: $IFACE  channel $CHANNEL $BANDWIDTH"
   rfkill unblock all 2>/dev/null
@@ -81,8 +90,14 @@ start)
   iw dev "$IFACE" info | grep -q 'type monitor' || { echo "  NOT in monitor mode"; exit 1; }
 
   pkill -f 'wfb_rx -p' 2>/dev/null; sleep 1
-  wfb_rx -p 0 -i "$LINK_ID" -u $UDP_VIDEO -K "$KEY" -R 26214400 "$IFACE" > /tmp/gcs-video.log 2>&1 &
-  wfb_rx -p 1 -i "$LINK_ID" -u $UDP_TELEM -K "$KEY" -R 26214400 "$IFACE" > /tmp/gcs-telem.log 2>&1 &
+  # video stats also go through linklog.py: permanent per-run logs in ../logs/
+  if [ -f "$HERE/../linklog.py" ]; then
+    ( "$WFB_RX" -p 0 -i "$LINK_ID" -u $UDP_VIDEO -K "$KEY" -R 26214400 "$IFACE" 2>&1 \
+        | python3 -u "$HERE/../linklog.py" --dir "$HERE/../logs" > $VIDEO_LOG 2>&1 ) &
+  else
+    "$WFB_RX" -p 0 -i "$LINK_ID" -u $UDP_VIDEO -K "$KEY" -R 26214400 "$IFACE" > $VIDEO_LOG 2>&1 &
+  fi
+  "$WFB_RX" -p 1 -i "$LINK_ID" -u $UDP_TELEM -K "$KEY" -R 26214400 "$IFACE" > /tmp/gcs-telem.log 2>&1 &
   sleep 2
   pgrep -f 'wfb_rx -p 0' >/dev/null && echo "  video  receiver up -> UDP $UDP_VIDEO" || echo "  video receiver FAILED: $(head -2 /tmp/gcs-video.log)"
   pgrep -f 'wfb_rx -p 1' >/dev/null && echo "  telem  receiver up -> UDP $UDP_TELEM" || echo "  telem receiver FAILED: $(head -2 /tmp/gcs-telem.log)"
@@ -91,7 +106,9 @@ start)
   echo "   ./gcs-link.sh view"
   echo "   ./gcs-link.sh telem"
   echo
-  echo "watch the link quality with:  tail -f /tmp/gcs-video.log"
+  echo "watch the link quality with:  tail -f $VIDEO_LOG"
+  echo "packet loss, kept per run:     tail -f $(cd "$HERE/.." && pwd)/logs/latest-loss.txt"
+  echo "live plots:                    ../dashboard.py --log $VIDEO_LOG --open"
   ;;
 *) echo "usage: $0 [start|view|telem]"; exit 1 ;;
 esac
