@@ -25,13 +25,15 @@ video. That is what makes this debuggable one half at a time.
 
 ```
 sudo ./setup-driver.sh      # patched driver; the stock one cannot inject
+./build-wfb.sh              # compiles wfb-ng for THIS machine's architecture
 ./verify.sh                 # must reach "0 failed"
 ```
 
-On **Arch**, the same command works. It uses pacman, builds wfb-ng locally into
-`bin-local/` (the bundled binaries link Ubuntu library versions), and blacklists
-the in-kernel `rtw88_8812au` driver, and patches the driver so it does not crash on kernel 7.x. Replug the adapter afterwards. Details are
-in the setup documents.
+`build-wfb.sh` exists because the drone may be ARM and the ground x86-64 — one
+prebuilt binary cannot serve both — and because two ends built from different
+upstream commits can disagree about the wire format and go silent with no
+error. Both ends build from one pinned commit; the script prints the version
+and both machines must report the same one.
 
 ## Rehearse on one laptop (no second machine, no real radio)
 
@@ -81,20 +83,6 @@ All of it lives in `config.sh`. Override per-run instead of editing:
 
 That line is your instrument.
 
-`gcs.sh` also writes it to `wfb_rx.log`. Run `./dashboard.py --open` beside it
-to plot it live in a browser on http://127.0.0.1:8088/ (Python standard library only).
-
-Every run is also kept in `logs/` by `linklog.py`, with wall-clock times:
-
-| file | contents |
-|---|---|
-| `logs/<run>.csv` | one row per second: RSSI/SNR per antenna, received, FEC recovered, lost, loss %, Mbit/s |
-| `logs/<run>-loss.txt` | each second that lost packets, signal lost/back, and a summary when `gcs.sh` stops |
-| `logs/<run>-raw.txt` | everything `wfb_rx` printed, timestamped |
-
-Follow packet loss live with `tail -f logs/latest-loss.txt`. `latest.csv` and
-`latest-loss.txt` always point at the current run.
-
 - **packets in rising** — frames are arriving
 - **fec_rec rising** — packets are being *rebuilt* from parity. The link works
   but is spending margin. Fine briefly, a warning if constant.
@@ -102,6 +90,14 @@ Follow packet loss live with `tail -f logs/latest-loss.txt`. `latest.csv` and
   then fall off hard. There is no graceful fade like analog.
 - **rssi / snr** — per antenna. Both antennas should read within a few dB; a
   large gap means a bad pigtail or a missing antenna.
+
+### Logs and live plots (ground side)
+
+`gcs.sh` writes the stats to `wfb_rx.log` and keeps every run in `logs/` with
+wall-clock times: `<run>.csv` (one row per second), `<run>-loss.txt` (each
+second that lost packets, plus a summary on Ctrl-C) and `<run>-raw.txt`.
+Follow loss live with `tail -f logs/latest-loss.txt`; plot it with
+`./dashboard.py --open` (http://127.0.0.1:8088/, Python standard library only).
 
 ## Bench gotchas
 
@@ -126,15 +122,15 @@ Follow packet loss live with `tail -f logs/latest-loss.txt`. `latest.csv` and
 | `drone.sh` / `gcs.sh` | wfb_tx / wfb_rx |
 | `camera.sh` / `view.sh` | video in / video out |
 | `cleanup.sh` | adapter back to normal wifi |
-| `linklog.py` | permanent per-run logs in `logs/` (called by `gcs.sh`) |
-| `dashboard.py` | live plots of RSSI, SNR, FEC and bitrate from `wfb_rx.log` (`./dashboard.py --open`, ground side) |
-| `make-gcs-bundle.sh` | build a tarball for the second machine |
+| `make-bundle.sh` | build a tarball for the other machine (either role) |
 | `AGENT-SETUP.md` | role router -> drone or ground procedure |
-| `patches/` | driver fixes applied by `setup-driver.sh` (kernel 7.x cfg80211 API) |
 | `diag-channel.sh` | isolate the open channel-set crash |
-| `bin/` | wfb_tx, wfb_rx, wfb_tx_cmd (x86-64, Ubuntu) |
-| `build-wfb.sh` | build wfb-ng locally into `bin-local/` (Arch, or any distro where `bin/` will not run) |
+| `build-wfb.sh` | compile wfb-ng for this machine from the pinned commit |
+| `bin/` | build output — not in git, architecture-specific |
 | `keys/` | drone.key + gs.key — one matched pair, copy both |
+| `patches/` | driver fixes applied by `setup-driver.sh` (kernel 7.x cfg80211 API) |
+| `linklog.py` | permanent per-run logs in `logs/` (called by `gcs.sh`) |
+| `dashboard.py` | live plots of RSSI, SNR, FEC and bitrate (`./dashboard.py --open`, ground side) |
 
 ## Reference figures
 

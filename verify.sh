@@ -19,7 +19,12 @@ head2 "radio hardware"
 USBID=$(lsusb | grep -oiE '0bda:(8812|881a|881b)' | head -1 || true)
 case "$USBID" in
     0bda:8812|0bda:881a) p "RTL8812AU present ($USBID)" ;;
-    "")                  f "no RTL8812AU on USB — is it plugged in?" ;;
+    "")                  f "no RTL8812AU on USB — is it plugged in?"
+                         if lsmod | grep -q rtw88_8812au; then
+                             echo "         >>> the in-tree rtw88_8812au driver is loaded. It grabs this"
+                             echo "             chip, fails to load firmware, and knocks it off the USB bus."
+                             echo "             Run: sudo ./setup-driver.sh   then REPLUG the adapter."
+                         fi ;;
     *)                   f "found $USBID — not an 8812AU, wfb-ng will not work on it" ;;
 esac
 
@@ -85,20 +90,34 @@ head2 "wfb-ng"
 [ "$BIN" = "$HERE/bin-local" ] && ok "using locally built binaries in bin-local/"
 for b in wfb_tx wfb_rx; do
     if [ -x "$BIN/$b" ]; then
-        ARCH=$(file -b "$BIN/$b" | grep -oE 'x86-64|aarch64|ARM' | head -1)
         HOSTARCH=$(uname -m)
-        case "$ARCH:$HOSTARCH" in
-            x86-64:x86_64|aarch64:aarch64) p "$b ($ARCH) matches this machine" ;;
-            *) f "$b is built for $ARCH but this machine is $HOSTARCH — rebuild it here" ;;
+        # `file` says "ARM aarch64" for a 64-bit ARM binary, so match the
+        # specific token for this host rather than the first thing that hits
+        case "$HOSTARCH" in
+            x86_64)  WANT='x86-64' ;;
+            aarch64) WANT='aarch64' ;;
+            armv7l|armv6l) WANT='ARM' ;;
+            *)       WANT="$HOSTARCH" ;;
         esac
+        if file -b "$BIN/$b" | grep -q "$WANT"; then
+            p "$b matches this machine ($HOSTARCH)"
+        else
+            f "$b is $(file -b "$BIN/$b" | cut -d, -f2) but this machine is $HOSTARCH — run ./build-wfb.sh"
+        fi
     else
-        f "$BIN/$b missing or not executable"
+        f "$BIN/$b missing — run ./build-wfb.sh"
     fi
 done
 ldd "$BIN/wfb_tx" 2>/dev/null | grep -q 'not found' \
     && f "wfb_tx has unmet libraries: $(ldd "$BIN/wfb_tx" | grep 'not found' | tr -d '\t') — run ./build-wfb.sh" \
     || p "wfb_tx libraries all resolve (libsodium present)"
-"$BIN/wfb_rx" 2>&1 | grep -oE 'WFB-ng version [^ ,]+' | head -1 | while read -r v; do ok "$v"; done
+if [ -x "$BIN/wfb_rx" ]; then
+    WFBVER=$("$BIN/wfb_rx" 2>&1 | grep -oE 'WFB-ng version [^ ,]+' | head -1)
+    p "$WFBVER"
+    w "the OTHER machine must report this EXACT version — a version mismatch can
+         change the wire format and the link then goes silent with no error.
+         Both ends build from the pinned commit in build-wfb.sh."
+fi
 
 for k in drone.key gs.key; do
     if [ -r "$KEYS/$k" ]; then

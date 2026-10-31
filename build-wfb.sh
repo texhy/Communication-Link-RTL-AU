@@ -1,49 +1,70 @@
 #!/bin/bash
-# Build wfb_tx / wfb_rx / wfb_tx_cmd from source on THIS machine.
+# Build wfb-ng from source for THIS machine. Run once per machine, after
+# setup-driver.sh.
 #
-# The binaries in bin/ were built on Ubuntu and link libsodium.so.23 and
-# libpcap.so.0.8. Arch (and other rolling distros) ship libsodium.so.26 and
-# libpcap.so.1, so those binaries will not start there. This builds the same
-# wfb-ng commit locally and puts the result in bin-local/, which lib.sh
-# prefers over bin/ when it exists.
+# Why this exists instead of shipping binaries: the drone may be ARM (a Pi) and
+# the ground station x86-64, so one prebuilt binary cannot serve both. Worse,
+# two machines built from different upstream commits can disagree about the
+# wire format and the link just goes silent with no error. So both ends build
+# from the single commit pinned below.
 #
-# The commit is pinned to the one bin/ was built from, so both ends speak the
-# same wire protocol. Do not bump it on one side only.
-#
-# Usage:  ./build-wfb.sh        (no root needed)
+# Usage:  ./build-wfb.sh           build at the pinned commit
+#         ./build-wfb.sh --head    build at upstream HEAD (then re-pin!)
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$(dirname "$0")/lib.sh"
+
 REPO=https://github.com/svpcom/wfb-ng.git
-COMMIT=3504a387                 # matches bin/wfb_rx "26.8.27.51673-3504a387"
-SRC="$HOME/wfb-ng-src"
-OUT="$HERE/bin-local"
+# Pinned so both ends match. To move it: run --head on one machine, put the
+# commit it reports here, and rebuild BOTH ends.
+PIN=89f50a36
 
-[ "$EUID" -ne 0 ] || { echo "run me as your normal user, not with sudo" >&2; exit 1; }
+SRC="$HOME/wfb-ng"
+WANT_HEAD=0
+[ "${1:-}" = "--head" ] && WANT_HEAD=1
 
-echo "---- 1. source ($COMMIT) ----"
+head2 "source"
 if [ -d "$SRC/.git" ]; then
-    echo "using existing $SRC"
-    git -C "$SRC" fetch -q origin || echo "(fetch failed — using what is there)"
+    ok "using $SRC"
+    git -C "$SRC" fetch -q origin || warn "fetch failed, using what is on disk"
 else
-    git clone -q "$REPO" "$SRC" || { echo "FAIL: cannot clone $REPO"; exit 1; }
+    git clone -q "$REPO" "$SRC" || die "clone failed — no network?"
+    ok "cloned to $SRC"
 fi
-git -C "$SRC" checkout -q "$COMMIT" || { echo "FAIL: commit $COMMIT not found"; exit 1; }
 
-echo "---- 2. build ----"
-make -C "$SRC" -j"$(nproc)" wfb_tx wfb_rx wfb_tx_cmd || {
-    echo "BUILD FAILED — are libsodium, libpcap and base-devel installed?"
-    echo "  Arch:   sudo pacman -S --needed base-devel libsodium libpcap"
-    exit 1; }
-
-echo "---- 3. install into bin-local/ ----"
-mkdir -p "$OUT"
-cp "$SRC/wfb_tx" "$SRC/wfb_rx" "$SRC/wfb_tx_cmd" "$OUT/"
-if ldd "$OUT/wfb_tx" "$OUT/wfb_rx" | grep -q 'not found'; then
-    echo "FAIL: built, but libraries still do not resolve:"
-    ldd "$OUT/wfb_tx" "$OUT/wfb_rx" | grep 'not found'
-    exit 1
+if [ "$WANT_HEAD" = 1 ]; then
+    git -C "$SRC" checkout -q "$(git -C "$SRC" rev-parse origin/HEAD 2>/dev/null || echo master)" \
+        || git -C "$SRC" checkout -q master
+    warn "building upstream HEAD — re-pin PIN in this script and rebuild the other end too"
+else
+    git -C "$SRC" checkout -q "$PIN" 2>/dev/null \
+        || die "cannot check out pinned commit $PIN (shallow clone? delete $SRC and rerun)"
+    ok "checked out pinned $PIN"
 fi
-"$OUT/wfb_rx" 2>&1 | grep -oE 'WFB-ng version [^ ,]+' | head -1
+
+head2 "build"
+command -v gcc >/dev/null || die "no compiler — run sudo ./setup-driver.sh first"
+[ -e /usr/include/sodium.h ] || die "libsodium-dev missing — run sudo ./setup-driver.sh first"
+make -C "$SRC" clean >/dev/null 2>&1
+if ! make -C "$SRC" all_bin >/tmp/wfb-build.log 2>&1; then
+    bad "build failed — last 20 lines:"; tail -20 /tmp/wfb-build.log; exit 1
+fi
+ok "compiled"
+
+head2 "install into bin/"
+mkdir -p "$BIN"
+for b in wfb_tx wfb_rx wfb_tx_cmd wfb_keygen; do
+    if [ -x "$SRC/$b" ]; then
+        cp "$SRC/$b" "$BIN/$b"
+        printf '  %-12s %s\n' "$b" "$(file -b "$BIN/$b" | cut -d, -f2 | tr -d ' ')"
+    else
+        warn "$b was not produced"
+    fi
+done
+
+VER=$("$BIN/wfb_rx" 2>&1 | grep -oE 'WFB-ng version [^,]*' | head -1)
 echo
-echo "*** wfb-ng built into $OUT ***"
-echo "next:  ./verify.sh"
+ok "$VER"
+printf '%s  the OTHER machine must report this exact version.%s\n' "$Y" "$Z"
+echo "    if it does not, rebuild it with this same script."
+echo
+echo "next: ./verify.sh"

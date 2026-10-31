@@ -1,0 +1,13 @@
+[Unit]
+Description=wfb-ng: inject video (radio port 0)
+After=wfb-radio.service
+Requires=wfb-radio.service
+
+[Service]
+Type=simple
+ExecStart=/home/ali/wfblink/tx-video.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

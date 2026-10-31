@@ -1,0 +1,15 @@
+[Unit]
+Description=wfb-ng: read the tracker's annotated H.264 from the FIFO, fan out to disk and radio
+After=wfb-radio.service
+Requires=wfb-radio.service
+
+[Service]
+Type=simple
+User=ali
+ExecStart=/home/ali/wfblink/bridge-run.sh
+# if this dies the tracker's writes would block, so always bring it back
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,10 +1,13 @@
 # Shared helpers. Sourced, never run.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# iw, ip, rfkill and modprobe live in /usr/sbin and /sbin. Debian does not put
+# those on a non-root user's PATH, so a plain `ssh pi ./verify.sh` reports them
+# missing when they are installed. Fix it once, here, for every script.
+case ":$PATH:" in *:/usr/sbin:*) ;; *) PATH="$PATH:/usr/sbin:/sbin" ;; esac
+export PATH
 source "$HERE/config.sh"
-# bin/ holds Ubuntu builds. On distros whose libsodium/libpcap sonames differ
-# (Arch), build-wfb.sh builds the same commit into bin-local/, preferred here.
 BIN="$HERE/bin"
-[ -x "$HERE/bin-local/wfb_tx" ] && [ -x "$HERE/bin-local/wfb_rx" ] && BIN="$HERE/bin-local"
 KEYS="$HERE/keys"
 
 G=$'\033[32m'; R=$'\033[31m'; Y=$'\033[33m'; B=$'\033[1m'; Z=$'\033[0m'
@@ -41,7 +44,10 @@ pick_encoder() {
     elif gst-inspect-1.0 vaapih264enc >/dev/null 2>&1; then
         echo "vaapih264enc rate-control=cbr bitrate=$br keyframe-period=15 max-bframes=0|vaapih264enc (GPU, legacy)"
     else
-        echo "x264enc tune=zerolatency speed-preset=ultrafast bitrate=$br key-int-max=15 bframes=0|x264enc (CPU)"
+        # sliced-threads is what tune=zerolatency should already set, but say it
+        # explicitly: frame threading in the ENCODER delays output the same way
+        # it does in the decoder.
+        echo "x264enc tune=zerolatency speed-preset=ultrafast bitrate=$br key-int-max=15 bframes=0 sliced-threads=true|x264enc (CPU, sliced)"
     fi
 }
 

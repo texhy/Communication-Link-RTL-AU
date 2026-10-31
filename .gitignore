@@ -4,7 +4,6 @@ driver-src/
 selftest-frame.jpg
 *.tar.gz
 *.log
-# wfb-ng built on this machine by build-wfb.sh
-bin-local/
+bin/
 # per-run link logs written by linklog.py
 logs/

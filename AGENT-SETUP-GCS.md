@@ -71,39 +71,23 @@ If it stops on `key was rejected by service`, Secure Boot is refusing the
 unsigned module — it must be disabled in BIOS. Nothing else will work until
 then.
 
-### Arch Linux
+## 4. Build wfb-ng for this machine
 
-`setup-driver.sh` detects `pacman` and installs the Arch equivalents
-(`base-devel`, the `-headers` package matching the running kernel, `libsodium`,
-`libpcap`, `gst-plugins-{base,good,bad,ugly}`, `gst-libav`). Two further
-differences are handled automatically:
+```bash
+./build-wfb.sh
+```
 
-- **The bundled `bin/` binaries do not run on Arch.** They link
-  `libsodium.so.23` and `libpcap.so.0.8`; Arch ships `.so.26` and `.so.1`.
-  `setup-driver.sh` calls `./build-wfb.sh`, which builds the same wfb-ng commit
-  (`3504a387`, the one `bin/` came from, so the wire protocol matches an Ubuntu
-  peer) into `bin-local/`. The scripts use `bin-local/` whenever it exists.
-  You can run `./build-wfb.sh` by itself, without sudo.
-- **The in-kernel `rtw88_8812au` driver (kernel 6.14 and later) claims the
-  adapter first.** It cannot inject frames, and while it holds the device
-  `88XXau_wfb` never binds. On some machines it also makes the adapter reset
-  about once a second. `setup-driver.sh` blacklists it in
-  `/etc/modprobe.d/wfb-rtw88-blacklist.conf`. **Unplug and replug the adapter
-  afterwards.**
+The binaries are **not** shipped in the repo, deliberately. The drone may be a
+Raspberry Pi (ARM) while the ground station is x86-64, so no single prebuilt
+binary serves both. More subtly, two machines built from different upstream
+commits can disagree about the wire format, and the link then goes silent with
+no error at all — there is no handshake to fail.
 
-- **svpcom's driver crashes the kernel on 7.x.** Recent kernels pass a
-  `struct wireless_dev *` to the key and station callbacks where they used to
-  pass a `struct net_device *`. The driver's Makefile turns
-  `incompatible-pointer-types` into a warning, so the module builds and loads,
-  and then oopses in `cfg80211_rtw_del_key` on the first `ip link set down`.
-  That thread still holds RTNL, so every network call on the machine
-  (NetworkManager, `ip`, `iw`) blocks until you **reboot**. Unplugging does not
-  clear it. `patches/rtl8812au-cfg80211-wdev-ops.patch` fixes this, and
-  `setup-driver.sh` applies it. The patch detects the API from the kernel's
-  own declarations, so it is a no-op on Ubuntu 6.8. **Gate:** the dkms build
-  log shows no `incompatible-pointer-types` warnings for `ioctl_cfg80211.c`.
+So both ends build from one commit pinned inside the script. It prints the
+version at the end. **That version must be identical on both machines.** If it
+is not, rebuild the other end with the same script.
 
-## 4. Preflight gate
+## 5. Preflight gate
 
 ```bash
 ./verify.sh
@@ -132,7 +116,7 @@ If this machine's WiFi overlaps 165, do **not** just change it here — the
 channel must be identical on both ends. Pick one clear on both and set it on
 both, e.g. `sudo CHANNEL=173 ./radio.sh` on each.
 
-## 5. Rehearse without the radio
+## 6. Rehearse without the radio
 
 ```bash
 sudo ./selftest.sh
@@ -153,7 +137,7 @@ sudo CAM=/dev/video0 ./selftest.sh
 no point touching the radio. If it passes, every piece of software and both
 keys are proven and any later failure is in the radio or the air.
 
-## 6. Monitor mode
+## 7. Monitor mode
 
 ```bash
 sudo ./radio.sh
@@ -189,7 +173,7 @@ Interpretation:
 Record which it is. If this machine's kernel differs from the drone machine's,
 that comparison is itself the most useful datapoint available.
 
-## 7. Run the link
+## 8. Run the link
 
 Receiver first. The link is stateless broadcast so order does not strictly
 matter, but starting the sink first means the counters climb from zero and you
@@ -208,7 +192,7 @@ When finished, on both machines:
 sudo ./cleanup.sh
 ```
 
-## 8. Reading the receiver
+## 9. Reading the receiver
 
 The `wfb_rx` stats line is the instrument.
 
@@ -219,7 +203,7 @@ The `wfb_rx` stats line is the instrument.
 | **lost** rising | past the FEC cliff. With k=8/n=12 you survive 33% loss and then fall off hard. There is no graceful fade like analog. |
 | rssi / snr | per antenna. Both should read within a few dB. A large gap means a bad pigtail or a missing antenna. |
 
-## 9. Hard rules
+## 10. Hard rules
 
 - **Never run `wfb_keygen`.** `keys/drone.key` and `keys/gs.key` are one
   matched pair and both machines carry both. Regenerating on one side kills
@@ -237,7 +221,7 @@ The `wfb_rx` stats line is the instrument.
 - **These keys are bench keys** committed to a private repo. Generate a fresh
   pair before the link carries anything real.
 
-## 10. Reference — the drone machine, as measured
+## 11. Reference — the drone machine, as measured
 
 | | |
 |---|---|
@@ -251,7 +235,7 @@ The `wfb_rx` stats line is the instrument.
 MJPG matters: raw YUYV at 1280x720 caps at **10 fps** on that camera because
 raw frames do not fit the USB bandwidth. `camera.sh` detects this.
 
-## 11. What to report back
+## 12. What to report back
 
 1. `./verify.sh` output — the pass/fail count and any failures
 2. `sudo ./selftest.sh` result — PASS or the logs
