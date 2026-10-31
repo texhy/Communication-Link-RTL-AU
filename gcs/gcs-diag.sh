@@ -10,7 +10,7 @@ echo "Recv-Q on UDP $UDP_VIDEO is video that wfb_rx has delivered but the viewer
 echo "has not read yet. Every byte sitting there is latency. It should be ~0."
 echo
 for i in $(seq 1 6); do
-  Q=$(ss -uan 2>/dev/null | awk -v p=":$UDP_VIDEO\$" '$5 ~ p {print $2; exit}')
+  Q=$(ss -uan 2>/dev/null | awk -v p=":$UDP_VIDEO\$" '$4 ~ p {print $2; exit}')
   Q=${Q:-0}
   python3 -c "
 q=$Q
