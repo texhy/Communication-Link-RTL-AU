@@ -41,6 +41,32 @@ view)
   # perfect link. Measured: 13 keyframes in 10 s carrying zero SPS and zero
   # PPS. MPEG-TS carries them in-band at every keyframe and is self-describing,
   # so a receiver can join at any moment. No SDP, no caps.
+  #
+  # Detect rather than assume: a drone running an older video-bridge sends RTP
+  # (with in-band SPS/PPS via h264_mp4toannexb), and a viewer expecting TS then
+  # fails with "Invalid data found". First byte 0x47 = TS sync, 0x80 = RTP v2.
+  FMT=$(timeout 6 python3 -I -c "
+import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(('0.0.0.0',$UDP_VIDEO)); s.settimeout(5)
+try: d=s.recv(4096); print('ts' if d[0]==0x47 else 'rtp' if d[0]>>6==2 else 'unknown')
+except Exception: print('none')" 2>/dev/null)
+  echo "stream on UDP $UDP_VIDEO: ${FMT:-none}"
+  case "$FMT" in none|"") echo "  nothing arriving -- is the drone transmitting, and on channel $CHANNEL?";; esac
+  if [ "$FMT" = rtp ]; then
+    # ffplay's RTP input insists on binding port+1 for RTCP, which is telem's
+    # 5601. Relay to an even port pair that is free and play from there.
+    RELAY=5620
+    printf 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=wfb-ng\nc=IN IP4 127.0.0.1\nt=0 0\nm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\n' \
+      "$RELAY" > "${XDG_RUNTIME_DIR:-/tmp}/gcs-video.sdp"
+    python3 -I -c "
+import socket; i=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); i.bind(('0.0.0.0',$UDP_VIDEO))
+o=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+while True: o.sendto(i.recv(4096),('127.0.0.1',$RELAY))" &
+    RPID=$!; trap 'kill $RPID 2>/dev/null' EXIT
+    ffplay -hide_banner -loglevel warning -protocol_whitelist file,udp,rtp \
+      -fflags nobuffer -flags low_delay -framedrop -sync ext -threads 1 \
+      -window_title "wfb-ng ground (RTP)" -i "${XDG_RUNTIME_DIR:-/tmp}/gcs-video.sdp"
+    exit $?
+  fi
   if gst-inspect-1.0 tsdemux >/dev/null 2>&1 && gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
     # thread-type=slice is the single biggest latency win available here. The
     # default 'auto' picks FRAME threading, which holds one frame per core
@@ -50,7 +76,7 @@ view)
       ! videoconvert ! autovideosink sync=false
   else
     echo "(gstreamer tsdemux missing -- falling back to ffplay)"
-    exec ffplay -hide_banner -loglevel warning \
+    exec ffplay -hide_banner -loglevel warning -f mpegts \
       -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 -threads 1 \
       "udp://0.0.0.0:$UDP_VIDEO?fifo_size=1000000&overrun_nonfatal=1"
   fi
