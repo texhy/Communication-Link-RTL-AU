@@ -7,7 +7,7 @@ BANDWIDTH="${BANDWIDTH:-HT20}"
 WFB_BW="${WFB_BW:-20}"             # must agree with BANDWIDTH
 TXPOWER_MBM="${TXPOWER_MBM:-3000}"
 
-MCS="${MCS:-3}"                    # 16QAM 1/2 ~26 Mbit/s. The tracker's CRF 23
+MCS="${MCS:-1}"                     # QPSK 1/2, ~13 Mbit/s in 20 MHz
                                    # output is ~7.4 Mbit/s, which does NOT fit
                                    # MCS 1's 5.6 Mbit/s payload ceiling.
 FEC_K="${FEC_K:-8}"                # 4/6 was tried and caused real packet loss:
