@@ -2,16 +2,16 @@
 # NOTHING here changes how balloon_tracker_hailo.py behaves.
 
 IFACE="${IFACE:-wlan1}"
-CHANNEL="${CHANNEL:-165}"          # 5825 MHz. CONFIRM the analog VTX is clear of this.
+CHANNEL="${CHANNEL:-173}"          # 5865 MHz. 40 MHz clear of the 5 GHz wifi block ending at 5815.
 BANDWIDTH="${BANDWIDTH:-HT20}"
 WFB_BW="${WFB_BW:-20}"             # must agree with BANDWIDTH
 TXPOWER_MBM="${TXPOWER_MBM:-3000}"
 
-MCS="${MCS:-1}"                     # QPSK 1/2, ~13 Mbit/s in 20 MHz
+MCS="${MCS:-3}"                     # 16QAM 1/2. 26 dB SNR measured; needs 13.
                                    # output is ~7.4 Mbit/s, which does NOT fit
                                    # MCS 1's 5.6 Mbit/s payload ceiling.
 FEC_K="${FEC_K:-8}"                # 4/6 was tried and caused real packet loss:
-FEC_N="${FEC_N:-12}"               # RF loses in bursts, and a 6-block dies if 3
+FEC_N="${FEC_N:-12}"               # 8 data + 4 parity
                                    # go together while a 12-block survives 4.
 FEC_TIMEOUT="${FEC_TIMEOUT:-20}"   # ms; flush a partly-filled block
 

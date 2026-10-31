@@ -1,31 +1,37 @@
 #!/bin/bash
-# Read the tracker's annotated H.264 from the FIFO and fan it out, unchanged,
-# to BOTH the flight recording and the radio. -c copy = no re-encode, so this
-# adds no latency and no quality loss.
+# Read the tracker's annotated H.264 from the FIFO and send it as RTP.
 #
-# MUST be started BEFORE the tracker: a named pipe blocks its writer until a
-# reader attaches, and a blocked writer would stall the tracker.
+# WHY GSTREAMER AND NOT FFMPEG:
+#   ffmpeg's RTP muxer advertises SPS/PPS in the SDP once at startup. wfb-ng is
+#   stateless broadcast, so a receiver that starts later never sees them and
+#   every frame dies with "non-existing PPS 0 referenced".
+#   MPEG-TS fixed that but cost about a second of latency: the TS demuxer
+#   buffers to find PAT/PMT and align PCR before emitting anything. Wrong tool
+#   -- TS is built for broadcast television, not a low-latency link.
+#   h264parse config-interval=-1 is the right tool: it re-inserts SPS/PPS
+#   before EVERY IDR frame, in-band, with no added buffering.
 #
-# Usage:  ./video-bridge.sh /path/to/flight.mp4
+# sync=false everywhere: send frames the moment they exist, never hold one back
+# to match a timestamp.
 set -u
 cd "$(dirname "$0")" && . ./config.sh
 OUT="${1:-}"
 [ -p "$FIFO" ] || { rm -f "$FIFO"; mkfifo "$FIFO"; }
 echo "reading : $FIFO"
-echo "udp     : 127.0.0.1:$UDP_VIDEO  (rtp, pt 96)"
-[ -n "$OUT" ] && echo "disk    : $OUT"
+echo "udp     : 127.0.0.1:$UDP_VIDEO  (RTP, pt 96, SPS/PPS every keyframe)"
 
-ARGS=(-hide_banner -loglevel warning -i "$FIFO")
-[ -n "$OUT" ] && ARGS+=(-c copy -movflags +frag_keyframe+empty_moov+default_base_moof -f mp4 "$OUT")
-# dump_extra re-inserts the SPS/PPS parameter sets ahead of every keyframe.
-# Without it ffmpeg puts them in the SDP only, once, at startup -- fine for a
-# negotiated session, useless for wfb-ng, which is stateless broadcast. The
-# ground station joins mid-stream, never sees them, and every frame fails with
-# "non-existing PPS 0 referenced" even though the radio link is perfect.
-# Measured before the fix: 13 keyframes in 10 s, zero SPS and zero PPS.
-ARGS+=(-c copy -f mpegts "udp://127.0.0.1:$UDP_VIDEO?pkt_size=1316")
-# diagnostic mirror: wfb_tx owns $UDP_VIDEO, so nothing else can listen there.
-# This second copy lets us verify what is actually going out. Costs nothing
-# (loopback) and can be left in place.
-ARGS+=(-c copy -f mpegts "udp://127.0.0.1:5699?pkt_size=1316")
-exec ffmpeg "${ARGS[@]}"
+if [ -n "$OUT" ] && gst-inspect-1.0 mp4mux >/dev/null 2>&1; then
+  echo "disk    : $OUT"
+  exec gst-launch-1.0 -q fdsrc fd=0 ! qtdemux ! h264parse config-interval=-1 ! tee name=t \
+    t. ! queue max-size-buffers=4 leaky=downstream \
+       ! rtph264pay config-interval=-1 pt=96 mtu=1400 \
+       ! udpsink host=127.0.0.1 port="$UDP_VIDEO" sync=false async=false \
+    t. ! queue max-size-buffers=120 \
+       ! mp4mux fragment-duration=1000 ! filesink location="$OUT" sync=false \
+    < "$FIFO"
+else
+  exec gst-launch-1.0 -q fdsrc fd=0 ! qtdemux ! h264parse config-interval=-1 \
+    ! rtph264pay config-interval=-1 pt=96 mtu=1400 \
+    ! udpsink host=127.0.0.1 port="$UDP_VIDEO" sync=false async=false \
+    < "$FIFO"
+fi

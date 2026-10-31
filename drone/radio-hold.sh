@@ -21,6 +21,16 @@ healthy() {
     return 0
 }
 
+# The Pi boots into regulatory domain 00 ("world"), which caps 5 GHz at
+# 20 dBm, marks 5735-5835 PASSIVE-SCAN, and DISABLES channels 169 and 173
+# outright -- "(extension) channel is disabled", errno -22. Setting the real
+# domain unlocks 149-173 at 30 dBm. This has to happen before any channel is
+# set, and it does not survive a reboot, so it lives here.
+REGDOMAIN="${REGDOMAIN:-PK}"
+iw reg set "$REGDOMAIN" 2>/dev/null
+sleep 2
+echo "regulatory domain: $(iw reg get 2>/dev/null | awk '/^country/{print $2; exit}')"
+
 echo "holding $IFACE in monitor mode on channel $CHANNEL ($FREQ MHz)"
 FAILS=0
 while true; do
