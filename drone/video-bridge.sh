@@ -13,6 +13,13 @@
 #
 # sync=false everywhere: send frames the moment they exist, never hold one back
 # to match a timestamp.
+#
+# The RTP branch queue must NOT be leaky. It was 'queue max-size-buffers=4
+# leaky=downstream', meant to bound latency; measured, it discarded 76% of the
+# stream before the radio ever saw it -- 308 RTP packets against 1292 with a
+# normal queue, taking SPS/PPS with them. A queue that drops is not a latency
+# control, it is a packet shredder. The encoder already paces this stream; the
+# queue only needs to absorb scheduling jitter.
 set -u
 cd "$(dirname "$0")" && . ./config.sh
 OUT="${1:-}"
@@ -23,7 +30,7 @@ echo "udp     : 127.0.0.1:$UDP_VIDEO  (RTP, pt 96, SPS/PPS every keyframe)"
 if [ -n "$OUT" ] && gst-inspect-1.0 mp4mux >/dev/null 2>&1; then
   echo "disk    : $OUT"
   exec gst-launch-1.0 -q fdsrc fd=0 ! qtdemux ! h264parse config-interval=-1 ! tee name=t \
-    t. ! queue max-size-buffers=4 leaky=downstream \
+    t. ! queue max-size-buffers=200 \
        ! rtph264pay config-interval=-1 pt=96 mtu=1400 \
        ! udpsink host=127.0.0.1 port="$UDP_VIDEO" sync=false async=false \
     t. ! queue max-size-buffers=120 \
