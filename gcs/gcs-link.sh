@@ -59,10 +59,8 @@ view)
     printf 'v=0\no=- 0 0 IN IP4 127.0.0.1\ns=wfb-ng\nc=IN IP4 127.0.0.1\nt=0 0\nm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\n' \
       "$RELAY" > "$SDP"
     echo "(gstreamer missing -- ffplay via SDP, relayed UDP $UDP_VIDEO -> $RELAY)"
-    python3 -I -c "
-import socket; i=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); i.bind(('0.0.0.0',$UDP_VIDEO))
-o=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
-while True: o.sendto(i.recv(4096),('127.0.0.1',$RELAY))" &
+    # rtp-relay.py also measures the delay the link adds, for ../dashboard.py
+    python3 -I "$HERE/rtp-relay.py" --in $UDP_VIDEO --out $RELAY --log /tmp/gcs-latency.log &
     RPID=$!; trap 'kill $RPID 2>/dev/null' EXIT
     # -threads 1: same reason as max-threads=1 above
     ffplay -hide_banner -loglevel warning -protocol_whitelist file,udp,rtp \

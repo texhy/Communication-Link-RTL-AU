@@ -86,6 +86,37 @@ class Stats:
                     "radio": self.radio, "rows": rows}
 
 
+class Latency:
+    """Per-second delay stats written by gcs/rtp-relay.py (same clock as wfb_rx)."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        with self.lock:
+            self.rows = collections.deque(maxlen=KEEP)
+            self.seq = 0
+            self.epoch = time.time()
+
+    def feed(self, line):
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) < 3 or parts[1] != "LAT" or not parts[0].isdigit():
+            return
+        f = parts[2].split(":")
+        if len(f) != 5:
+            return
+        num = lambda x: float(x) if x else None
+        with self.lock:
+            self.seq += 1
+            self.rows.append({"t": int(parts[0]), "seq": self.seq, "frames": int(f[0] or 0),
+                              "p50": num(f[1]), "p95": num(f[2]), "max": num(f[3]),
+                              "jitter": num(f[4])})
+
+    def since(self, after):
+        with self.lock:
+            return {"lat_epoch": self.epoch, "lat": [r for r in self.rows if r["seq"] > after]}
+
+
 def follow(path, stats):
     """tail -F: start at the top (history), reopen on truncation or rotation."""
     f, ino, buf = None, None, ""
@@ -112,6 +143,7 @@ def follow(path, stats):
 
 class Handler(BaseHTTPRequestHandler):
     stats = None
+    latency = None
 
     def log_message(self, *a):
         pass
@@ -129,8 +161,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/":
             self.send(200, "text/html; charset=utf-8", PAGE.encode())
         elif u.path == "/data":
-            after = int(parse_qs(u.query).get("after", ["0"])[0] or 0)
-            body = json.dumps(self.stats.since(after)).encode()
+            q = parse_qs(u.query)
+            after = int(q.get("after", ["0"])[0] or 0)
+            lafter = int(q.get("lafter", ["0"])[0] or 0)
+            out = self.stats.since(after)
+            out.update(self.latency.since(lafter))
+            body = json.dumps(out).encode()
             self.send(200, "application/json", body)
         else:
             self.send(404, "text/plain", b"not found")
@@ -148,7 +184,7 @@ PAGE = r"""<!doctype html>
   --page: #f9f9f7; --surface-1: #fcfcfb;
   --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
   --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
-  --s-ant0: #2a78d6; --s-ant1: #eb6834; --s-fec: #1baf7a; --s-lost: #e34948; --s-rate: #6250d6;
+  --s-ant0: #2a78d6; --s-ant1: #eb6834; --s-fec: #1baf7a; --s-lost: #e34948; --s-rate: #6250d6; --s-lat: #eda100;
   --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
 }
 @media (prefers-color-scheme: dark) {
@@ -157,7 +193,7 @@ PAGE = r"""<!doctype html>
     --page: #0d0d0d; --surface-1: #1a1a19;
     --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
     --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
-    --s-ant0: #3987e5; --s-ant1: #d95926; --s-fec: #199e70; --s-lost: #e66767; --s-rate: #9085e9;
+    --s-ant0: #3987e5; --s-ant1: #d95926; --s-fec: #199e70; --s-lost: #e66767; --s-rate: #9085e9; --s-lat: #c98500;
   }
 }
 :root[data-theme="dark"] {
@@ -165,7 +201,7 @@ PAGE = r"""<!doctype html>
   --page: #0d0d0d; --surface-1: #1a1a19;
   --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
   --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
-  --s-ant0: #3987e5; --s-ant1: #d95926; --s-fec: #199e70; --s-lost: #e66767; --s-rate: #9085e9;
+  --s-ant0: #3987e5; --s-ant1: #d95926; --s-fec: #199e70; --s-lost: #e66767; --s-rate: #9085e9; --s-lat: #c98500;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text-primary);
@@ -247,6 +283,7 @@ th:first-child, td:first-child { text-align: left; }
 const $ = s => document.querySelector(s);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let win = 300, epoch = null, after = 0, rows = [], session = null, radio = null;
+let latEpoch = null, lafter = 0, latRows = [];
 let lastData = 0, hoverT = null;
 const antIds = [];                 // first-seen order; colour follows the antenna, never rank
 const ANT_VARS = ['--s-ant0', '--s-ant1'];
@@ -257,7 +294,11 @@ function noteAnts(r) { for (const id of Object.keys(r.ant).sort()) if (!antIds.i
 
 async function poll() {
   try {
-    const d = await (await fetch('/data?after=' + after, {cache: 'no-store'})).json();
+    const d = await (await fetch('/data?after=' + after + '&lafter=' + lafter, {cache: 'no-store'})).json();
+    if (d.lat_epoch !== latEpoch) { latEpoch = d.lat_epoch; latRows = []; lafter = 0; }
+    for (const r of d.lat || []) latRows.push(r);
+    if (latRows.length > 3600) latRows = latRows.slice(-3600);
+    if (latRows.length) lafter = latRows[latRows.length - 1].seq;
     if (d.epoch !== epoch) {               // gcs.sh restarted: start over
       const first = epoch === null;
       epoch = d.epoch; rows = []; after = 0; antIds.length = 0;
@@ -299,6 +340,11 @@ function chartsSpec() {
     { id: 'rate', title: 'Video bitrate delivered', what: 'Mbit/s handed to the viewer on UDP 5600',
       unit: 'Mbit/s', zero: true, fmt: fmt1,
       series: [ { label: 'Video', color: '--s-rate', get: mbps } ] },
+    { id: 'lat', src: 'lat', title: 'Frame delay above best case',
+      what: 'ms each frame arrives later than the best frame of the last 30 s · includes drone-side buffering as well as the radio · relative, not camera-to-screen',
+      unit: 'ms', zero: true, fmt: fmt0,
+      series: [ { label: '95th percentile', color: '--s-lat', get: r => r.p95 },
+                { label: 'Median', color: '--text-muted', get: r => r.p50 } ] },
   ];
 }
 
@@ -342,7 +388,11 @@ function renderTiles() {
     tile('Video bitrate', last ? fmt1(mbps(last)) : '—', 'Mbit/s', last ? `${last.out} pkt/s to viewer` : '') +
     tile('Recovered by FEC', last ? last.fec_rec : '—', 'pkt/s', recent.length ? `${sum('fec_rec')} in last ${recent.length} s` : '') +
     tile('Lost', last ? last.lost : '—', 'pkt/s', recent.length ? `${sum('lost')} in last ${recent.length} s` : '') +
-    tile('Packets received', last ? last.all : '—', 'pkt/s', last ? `${last.dec_err} undecryptable · ${last.bad} bad` : '');
+    tile('Packets received', last ? last.all : '—', 'pkt/s', last ? `${last.dec_err} undecryptable · ${last.bad} bad` : '') +
+    (() => { const L = [...latRows].reverse().find(r => r.p95 != null);
+             return tile('Frame delay (p95)', L ? fmt0(L.p95) : '—', 'ms',
+               L ? `median ${fmt0(L.p50)} ms · jitter ${fmt1(L.jitter)} ms · ${L.frames} fps`
+                 : 'start ./gcs-link.sh view to measure'); })();
   if (radio) {
     const fec = session ? ` · FEC ${session.k}/${session.n}` : '';
     $('#sub').textContent = `${radio.freq} MHz · MCS ${radio.mcs} · ${radio.bw} MHz${fec}`;
@@ -470,9 +520,10 @@ function renderTable() {
 function render() {
   renderTiles();
   const spec = chartsSpec(); ensureCards(spec);
-  const t1 = rows.length ? rows[rows.length - 1].t : 0, t0 = t1 - win * 1000;
-  const vis = rows.filter(r => r.t >= t0);
-  for (const c of spec) drawChart(c, vis, t0, t1);
+  const t1 = Math.max(rows.length ? rows[rows.length - 1].t : 0,
+                      latRows.length ? latRows[latRows.length - 1].t : 0), t0 = t1 - win * 1000;
+  const vis = rows.filter(r => r.t >= t0), lvis = latRows.filter(r => r.t >= t0);
+  for (const c of spec) drawChart(c, c.src === 'lat' ? lvis : vis, t0, t1);
   renderTable();
 }
 function tickAge() {
@@ -503,13 +554,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--log", default=os.environ.get("WFB_LOG", os.path.join(HERE, "wfb_rx.log")),
                     help="wfb_rx output to follow (default: wfb_rx.log next to this script)")
+    ap.add_argument("--lat-log", default="/tmp/gcs-latency.log",
+                    help="delay stats from gcs/rtp-relay.py (written while ./gcs-link.sh view runs)")
     ap.add_argument("--port", type=int, default=8088)
     ap.add_argument("--open", action="store_true", help="open the page in a browser")
     a = ap.parse_args()
 
     stats = Stats()
     threading.Thread(target=follow, args=(a.log, stats), daemon=True).start()
+    latency = Latency()
+    threading.Thread(target=follow, args=(a.lat_log, latency), daemon=True).start()
     Handler.stats = stats
+    Handler.latency = latency
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     url = f"http://127.0.0.1:{a.port}/"
     print(f"dashboard : {url}")
