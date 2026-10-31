@@ -16,7 +16,7 @@ source "$(dirname "$0")/lib.sh"
 REPO=https://github.com/svpcom/wfb-ng.git
 # Pinned so both ends match. To move it: run --head on one machine, put the
 # commit it reports here, and rebuild BOTH ends.
-PIN=89f50a36
+PIN=59adeac0   # = Debian wfb-ng 26.10.2.80819-0~trixie, what the drone runs (gcs/GCS-INSTRUCTIONS.md)
 
 SRC="$HOME/wfb-ng"
 WANT_HEAD=0

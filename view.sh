@@ -49,8 +49,10 @@ m=video $UDP_RX RTP/AVP 96
 a=rtpmap:96 H264/90000
 SDP
     echo "viewer : UDP $UDP_RX via ffplay (gstreamer plugins missing; jitter setting does not apply)"
+    # -threads 1: same reason as max-threads=1 below. ffmpeg's default frame
+    # threading holds one frame per core before showing the first (~260 ms).
     exec ffplay -hide_banner -loglevel warning -protocol_whitelist file,udp,rtp \
-         -fflags nobuffer -flags low_delay -framedrop -sync ext \
+         -fflags nobuffer -flags low_delay -framedrop -sync ext -threads 1 \
          -window_title "wfb-ng ground" -i "$SDP"
 fi
 

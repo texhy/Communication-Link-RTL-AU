@@ -34,7 +34,7 @@ then receive.
 
 | | |
 |---|---|
-| wfb-ng version | `26.10.19.60646-89f50a36` |
+| wfb-ng version | `26.10.2.80819-59adeac0` (the drone's Debian package; see gcs/GCS-INSTRUCTIONS.md) |
 | channel / bandwidth | 165 (5825 MHz) / HT20 |
 | FEC | k=8 n=12 |
 | MCS | 1 |
