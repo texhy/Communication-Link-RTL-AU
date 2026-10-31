@@ -133,7 +133,7 @@ camera ──┤   --out /tmp/annot.mp4   (named pipe)                │
    track rows + FC telemetry ──→ UDP 5603 ──→ wfb_tx -p 1 ─┤  5.8 GHz
                                                        │
 GROUND  wfb_rx -p 0 → UDP 5600 → decode → window ◄─────┤
-        wfb_rx -p 1 → UDP 5610 → log + analysis   ◄─────┘
+        wfb_rx -p 1 → UDP 5601 → log + analysis   ◄─────┘
 ```
 
 **The tracker is not edited.** It already pipes annotated BGR24 frames into
@@ -263,7 +263,7 @@ On the ground:
 
 8. Rebuild wfb-ng at `26.10.2.80819-59adeac0`. *(B2)*
 9. `wfb_rx -p 0 → 5600` + viewer with `avdec_h264 thread-type=slice max-threads=1`
-10. `wfb_rx -p 1 → 5610` + a log writer
+10. `wfb_rx -p 1 → 5601` + a log writer
 
 Untouched, by design: `balloon_tracker_hailo.py`, the `flights/` layout,
 `--record` / `--csv`, the HDMI/OSD path, FC telemetry, and the system wfb-ng

@@ -16,10 +16,7 @@ CHANNEL="${CHANNEL:-165}"      # MUST match the drone
 BANDWIDTH="${BANDWIDTH:-HT20}"
 LINK_ID="${LINK_ID:-0}"
 UDP_VIDEO=5600
-# Local only -- the radio contract is "port 1", not this number. NOT 5601: an
-# RTP receiver on 5600 opens 5601 for RTCP, and ffmpeg/ffplay fail outright
-# ("bind failed: Address already in use") when telem already holds it.
-UDP_TELEM="${UDP_TELEM:-5610}"
+UDP_TELEM=5601
 KEY="$HERE/gs.key"
 # wfb_rx: the system one if installed, else the per-machine build from
 # ../build-wfb.sh (Arch has no wfb-ng package).
@@ -37,19 +34,26 @@ find_radio() {
 
 case "${1:-start}" in
 view)
-  # No gstreamer plugins here? ../view.sh falls back to ffplay on the same port.
-  if ! gst-inspect-1.0 avdec_h264 >/dev/null 2>&1 && [ -x "$HERE/../view.sh" ]; then
-    UDP_RX=$UDP_VIDEO exec "$HERE/../view.sh" 0
+  # The drone sends MPEG-TS, not RTP. RTP was tried first and failed: ffmpeg
+  # puts the SPS/PPS parameter sets in the SDP once at startup, but wfb-ng is
+  # stateless broadcast -- the ground station joins mid-stream, never sees
+  # them, and every frame dies with "non-existing PPS 0 referenced" even on a
+  # perfect link. Measured: 13 keyframes in 10 s carrying zero SPS and zero
+  # PPS. MPEG-TS carries them in-band at every keyframe and is self-describing,
+  # so a receiver can join at any moment. No SDP, no caps.
+  if gst-inspect-1.0 tsdemux >/dev/null 2>&1 && gst-inspect-1.0 avdec_h264 >/dev/null 2>&1; then
+    # thread-type=slice is the single biggest latency win available here. The
+    # default 'auto' picks FRAME threading, which holds one frame per core
+    # before emitting the first -- ~260 ms on an 8-core laptop, unlogged.
+    exec gst-launch-1.0 udpsrc port=$UDP_VIDEO ! tsdemux ! h264parse \
+      ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
+      ! videoconvert ! autovideosink sync=false
+  else
+    echo "(gstreamer tsdemux missing -- falling back to ffplay)"
+    exec ffplay -hide_banner -loglevel warning \
+      -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 -threads 1 \
+      "udp://0.0.0.0:$UDP_VIDEO?fifo_size=1000000&overrun_nonfatal=1"
   fi
-  CAPS='application/x-rtp,media=(string)video,clock-rate=(int)90000,encoding-name=(string)H264'
-  # thread-type=slice is the single biggest latency win available here. The
-  # default 'auto' picks FRAME threading, which holds one frame per core before
-  # emitting the first -- ~260 ms on an 8-core laptop, and nothing logs it.
-  exec gst-launch-1.0 udpsrc port=$UDP_VIDEO caps="$CAPS" \
-    ! rtpjitterbuffer latency=10 drop-on-latency=true \
-    ! rtph264depay ! h264parse \
-    ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
-    ! videoconvert ! autovideosink sync=false
   ;;
 telem)
   exec python3 -c "
@@ -93,7 +97,8 @@ start)
   iw dev "$IFACE" info | grep -q 'type monitor' || { echo "  NOT in monitor mode"; exit 1; }
 
   pkill -f 'wfb_rx -p' 2>/dev/null; sleep 1
-  # video stats also go through linklog.py: permanent per-run logs in ../logs/
+  # video stats also go through linklog.py: permanent per-run logs in ../logs/.
+  # Detached from our stdout so `sudo ./gcs-link.sh | ...` returns.
   if [ -f "$HERE/../linklog.py" ]; then
     ( "$WFB_RX" -p 0 -i "$LINK_ID" -u $UDP_VIDEO -K "$KEY" -R 26214400 "$IFACE" 2>&1 \
         | python3 -u "$HERE/../linklog.py" --dir "$HERE/../logs" > $VIDEO_LOG 2>&1 ) </dev/null >/dev/null 2>&1 &

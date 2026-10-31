@@ -12,7 +12,7 @@ A Raspberry Pi 5 with a Hailo-8 runs a balloon detector/tracker. It transmits
 | radio port | content | UDP here |
 |---|---|---|
 | 0 | annotated H.264 video — **boxes already drawn into the pixels** | 5600 |
-| 1 | track rows + flight-controller telemetry, as JSON | 5610 (not 5601: that is the RTCP port of an RTP receiver on 5600) |
+| 1 | track rows + flight-controller telemetry, as JSON | 5601 |
 
 The boxes are burned in on the drone deliberately. An earlier design sent raw
 video plus coordinates and redrew them on the ground; the box always trailed
