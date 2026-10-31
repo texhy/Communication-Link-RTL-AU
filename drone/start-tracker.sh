@@ -35,9 +35,20 @@ status)
   if pgrep -f balloon_tracker_hailo >/dev/null; then
       P=$(pgrep -f balloon_tracker_hailo | head -1)
       echo "tracker: RUNNING pid $P  tty $(ps -o tty= -p $P | tr -d ' ')"
+      # A running tracker is NOT the same as a working one. If the camera
+      # re-enumerates (seen: the USB3 camera dropping and coming back as a new
+      # /dev/video0), the tracker keeps running and keeps HOLDING the Hailo,
+      # but produces nothing -- and a fresh tracker then cannot start at all
+      # with HAILO_OUT_OF_PHYSICAL_DEVICES. Catch that here.
+      if tail -40 "$LOG" | grep -q "VIDIOC_REQBUFS\|No such device\|Cannot open video"; then
+          echo "  *** CAMERA LOST -- the tracker is alive but blind."
+          echo "      It still holds the Hailo, so nothing else can start."
+          echo "      Fix:  $0 stop && $0 start"
+      fi
       tail -2 "$LOG" | sed 's/^/  /'
   else
       echo "tracker: NOT running"
+      pgrep -f balloon_tracker >/dev/null && echo "  (but something still holds the Hailo -- check: pgrep -af balloon)"
   fi
   echo "radio:"
   sudo journalctl -u wfb-tx-video -n 4 --no-pager -o cat 2>/dev/null \
