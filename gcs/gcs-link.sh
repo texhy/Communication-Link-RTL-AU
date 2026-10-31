@@ -47,10 +47,28 @@ view)
       ! avdec_h264 thread-type=slice max-threads=1 output-corrupt=false \
       ! videoconvert ! autovideosink sync=false
   else
-    echo "(gstreamer missing -- ffplay fallback, needs an sdp or it will not decode)"
-    exec ffplay -hide_banner -loglevel warning -fflags nobuffer -flags low_delay \
-      -framedrop -probesize 32 -analyzeduration 0 \
-      -protocol_whitelist file,udp,rtp "udp://0.0.0.0:$UDP_VIDEO"
+    echo "*** GSTREAMER MISSING -- falling back to ffplay ***"
+    echo "    ffplay buffers far more than gstreamer and cannot do slice-threaded"
+    echo "    decoding, which is worth ~260 ms on a multi-core laptop."
+    echo "    On Arch, fix it properly with:"
+    echo "      sudo pacman -S --needed gstreamer gst-plugins-base gst-plugins-good gst-libav"
+    echo
+    # An SDP is required: RTP carries no stream description, and ffplay has no
+    # caps mechanism the way gstreamer does.
+    SDP=$(mktemp /tmp/wfb-XXXX.sdp)
+    cat > "$SDP" <<SDPEOF
+v=0
+o=- 0 0 IN IP4 127.0.0.1
+s=wfb
+c=IN IP4 0.0.0.0
+t=0 0
+m=video $UDP_VIDEO RTP/AVP 96
+a=rtpmap:96 H264/90000
+SDPEOF
+    exec ffplay -hide_banner -loglevel warning \
+      -fflags nobuffer+discardcorrupt -flags low_delay -avioflags direct \
+      -probesize 32 -analyzeduration 0 -sync ext -framedrop \
+      -protocol_whitelist file,udp,rtp -i "$SDP"
   fi
   ;;
 telem)
