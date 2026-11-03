@@ -23,10 +23,18 @@ echo "reading : $FIFO  (raw H.264 elementary)"
 echo "udp     : 127.0.0.1:$UDP_VIDEO  RTP pt 96, SPS/PPS every keyframe"
 echo "mirror  : 127.0.0.1:5690  (diagnostics)"
 
-exec gst-launch-1.0 -q fdsrc fd=0 do-timestamp=true \
+# A FIFO gives EOF whenever the writer closes it, even for an instant, and
+# gst-launch then exits cleanly. Loop instead of exec so a blip costs a
+# re-open rather than a service restart (and, before Requires= was removed,
+# the tracker along with it).
+while true; do
+gst-launch-1.0 -q fdsrc fd=0 do-timestamp=true \
   ! h264parse config-interval=-1 \
   ! rtph264pay config-interval=-1 pt=96 mtu=1400 \
   ! tee name=r \
     r. ! queue max-size-buffers=200 ! udpsink host=127.0.0.1 port="$UDP_VIDEO" sync=false async=false \
     r. ! queue max-size-buffers=200 ! udpsink host=127.0.0.1 port=5690 sync=false async=false \
   < "$FIFO"
+  echo "stream ended (writer closed the FIFO) -- reopening"
+  sleep 0.5
+done

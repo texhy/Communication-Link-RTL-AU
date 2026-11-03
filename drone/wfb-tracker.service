@@ -3,7 +3,15 @@ Description=Balloon tracker feeding the wfb-ng downlink
 # The FIFO must have a reader before the tracker opens it: a named pipe blocks
 # its writer until something attaches, and a blocked writer stalls tracking.
 After=wfb-bridge.service
-Requires=wfb-bridge.service
+# Wants, NOT Requires. Requires means "stop me when it stops", and the bridge
+# is a gst-launch reading a FIFO: when the writer closes it even for an
+# instant, fdsrc sees EOF and the pipeline ends. Restart=always brought the
+# bridge back in two seconds, but Requires dragged the tracker down with it --
+# and the tracker then could not stop, because its ffmpeg was blocked writing
+# to a FIFO with no reader, so systemd SIGKILLed it after TimeoutStopSec.
+# One momentary bridge exit killed the tracker permanently.
+# Wants keeps the start ordering without the stop coupling.
+Wants=wfb-bridge.service
 # ONLY ONE PROCESS CAN HOLD THE HAILO. Starting either of these stops the
 # other, instead of the second one dying with HAILO_OUT_OF_PHYSICAL_DEVICES.
 Conflicts=balloon-tracker.service
