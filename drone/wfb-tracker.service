@@ -1,0 +1,37 @@
+[Unit]
+Description=Balloon tracker feeding the wfb-ng downlink
+# The FIFO must have a reader before the tracker opens it: a named pipe blocks
+# its writer until something attaches, and a blocked writer stalls tracking.
+After=wfb-bridge.service
+Requires=wfb-bridge.service
+# ONLY ONE PROCESS CAN HOLD THE HAILO. Starting either of these stops the
+# other, instead of the second one dying with HAILO_OUT_OF_PHYSICAL_DEVICES.
+Conflicts=balloon-tracker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ali
+Group=ali
+SupplementaryGroups=video render input dialout
+WorkingDirectory=/home/ali/balloon_hailo
+Environment=PYTHONUNBUFFERED=1
+# balloon_tracker_stream.py is a COPY of balloon_tracker_hailo.py. The only
+# difference: when --out names a FIFO it writes raw Annex-B H.264 instead of
+# fragmented MP4. Fragmented MP4 cuts one fragment per keyframe (800 ms at
+# -g 20, 25 fps) and a reader cannot emit any frame until the fragment is
+# complete -- measured as frames arriving in clumps of 20 with an 832 ms pause
+# between. Writing to a FILE keeps the original crash-safe behaviour.
+#
+# No --hdmi here. The original service runs hdmi_preflight() and ABORTS when no
+# display is attached, which is exactly the situation in flight. Use
+# balloon-tracker.service on the bench when a monitor is plugged in.
+ExecStart=/usr/bin/python3 /home/ali/balloon_hailo/balloon_tracker_stream.py --video 0 --out /tmp/annot.mp4
+# the tracker closes its videos, CSVs and the Hailo device cleanly on SIGINT
+KillSignal=SIGINT
+TimeoutStopSec=20
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

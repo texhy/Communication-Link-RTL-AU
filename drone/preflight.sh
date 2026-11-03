@@ -59,13 +59,13 @@ T=$(vcgencmd get_throttled 2>/dev/null | cut -d= -f2)
 
 echo
 echo "=== TRACKER ==="
-if pgrep -f balloon_tracker_hailo >/dev/null; then
+if pgrep -f balloon_tracker_ >/dev/null; then
   ok "tracker RUNNING"
   IN=$(sudo journalctl -u wfb-tx-video -n 3 --no-pager -o cat 2>/dev/null | awk -F'\t' '/PKT/{split($3,f,":"); if(f[2]+0>0){print f[2]; exit}}')
   [ -n "$IN" ] && ok "radio carrying $IN pkt/s" || no "tracker running but NOTHING reaching the radio"
 else
   wn "tracker not running -- start it with:"
-  echo "         cd ~/balloon_hailo && python3 balloon_tracker_hailo.py --video 0 --out $FIFO"
+  echo "         cd ~/balloon_hailo && python3 balloon_tracker_.py --video 0 --out $FIFO"
 fi
 
 echo

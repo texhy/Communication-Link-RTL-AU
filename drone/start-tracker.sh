@@ -12,18 +12,18 @@
 #   ./start-tracker.sh stop     stop it cleanly
 set -u
 cd "$(dirname "$0")" && . ./config.sh
-TRACKER="$HOME/balloon_hailo/balloon_tracker_hailo.py"
+TRACKER="$HOME/balloon_hailo/balloon_tracker_stream.py"
 LOG="$HOME/wfblink/tracker.log"
 
 case "${1:-start}" in
 start)
-  pgrep -f balloon_tracker_hailo >/dev/null && { echo "already running (pid $(pgrep -f balloon_tracker_hailo | head -1))"; exit 0; }
+  pgrep -f balloon_tracker_ >/dev/null && { echo "already running (pid $(pgrep -f balloon_tracker_ | head -1))"; exit 0; }
   [ -p "$FIFO" ] || { echo "FIFO $FIFO missing -- is wfb-bridge up?"; exit 1; }
   cd "$(dirname "$TRACKER")"
   setsid nohup python3 "$TRACKER" --video 0 --out "$FIFO" > "$LOG" 2>&1 < /dev/null &
   sleep 6
-  if pgrep -f balloon_tracker_hailo >/dev/null; then
-      P=$(pgrep -f balloon_tracker_hailo | head -1)
+  if pgrep -f balloon_tracker_ >/dev/null; then
+      P=$(pgrep -f balloon_tracker_ | head -1)
       echo "started, pid $P"
       echo "  tty: $(ps -o tty= -p $P | tr -d ' ')   (? = detached, safe to close this session)"
       tail -3 "$LOG" | sed 's/^/  /'
@@ -32,8 +32,8 @@ start)
   fi
   ;;
 status)
-  if pgrep -f balloon_tracker_hailo >/dev/null; then
-      P=$(pgrep -f balloon_tracker_hailo | head -1)
+  if pgrep -f balloon_tracker_ >/dev/null; then
+      P=$(pgrep -f balloon_tracker_ | head -1)
       echo "tracker: RUNNING pid $P  tty $(ps -o tty= -p $P | tr -d ' ')"
       # A running tracker is NOT the same as a working one. If the camera
       # re-enumerates (seen: the USB3 camera dropping and coming back as a new
@@ -55,6 +55,6 @@ status)
    | awk -F'\t' '/PKT/{split($3,f,":"); if(f[2]+0>0) printf "  in %4d pkt/s = %5.2f Mbit/s | on air %5.2f Mbit/s | dropped %d\n", f[2],f[3]*8/1e6,f[5]*8/1e6,f[6]}' | tail -2
   ;;
 log)   exec tail -f "$LOG" ;;
-stop)  pkill -f balloon_tracker_hailo && echo "stopped" || echo "was not running" ;;
+stop)  pkill -f balloon_tracker_ && echo "stopped" || echo "was not running" ;;
 *)     echo "usage: $0 [start|status|log|stop]"; exit 1 ;;
 esac
