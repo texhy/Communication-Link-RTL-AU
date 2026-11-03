@@ -34,7 +34,7 @@ gst-launch-1.0 -q fdsrc fd=0 do-timestamp=true \
   ! tee name=r \
     r. ! queue max-size-buffers=200 ! udpsink host=127.0.0.1 port="$UDP_VIDEO" sync=false async=false \
     r. ! queue max-size-buffers=200 ! udpsink host=127.0.0.1 port=5690 sync=false async=false \
-  < "$FIFO"
-  echo "stream ended (writer closed the FIFO) -- reopening"
+  0<> "$FIFO"
+  echo "gst-launch exited -- restarting it"
   sleep 0.5
 done
