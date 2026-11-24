@@ -29,7 +29,7 @@ anywhere.
 | | value |
 |---|---|
 | **wfb-ng version** | `26.10.2.80819-59adeac0` |
-| channel / bandwidth | **165 (5825 MHz) / HT20** |
+| channel / bandwidth | **173 (5865 MHz) / HT20** |
 | link id | 0 |
 | key | `gs.key`, md5 starts `0a22d758619d` |
 
@@ -160,6 +160,6 @@ the ground takes it to ~820 m with no software change.
 
 1. `wfb_rx 2>&1 | grep version` — must be `26.10.2.80819-59adeac0`
 2. `cat /proc/sys/net/core/rmem_max` after a reboot — must be 26214400
-3. `sudo ./gcs-link.sh` output — must reach `type monitor` on channel 165
+3. `sudo ./gcs-link.sh` output — must reach `type monitor` on channel 173
 4. A stats line from `/tmp/gcs-video.log` once the drone transmits
 5. Whether `./gcs-link.sh view` shows a picture, and whether boxes appear on it
