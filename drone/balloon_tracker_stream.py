@@ -624,7 +624,7 @@ class FFmpegWriter:
         cmd = ["ffmpeg", "-loglevel", "error", "-y",
                "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
                "-i", "-",
-               "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "23",
+               "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
                "-pix_fmt", "yuv420p", "-g", "20", "-fps_mode", "vfr"]
         # ONLY DIFFERENCE FROM balloon_tracker_hailo.py
         #
@@ -647,9 +647,38 @@ class FFmpegWriter:
         except OSError:
             pass
         if _is_fifo:
-            cmd += ["-f", "h264", "-bsf:v", "dump_extra", self.path]
+            # RADIO PATH -- capped CBR, never CRF.
+            #
+            # CRF holds QUALITY constant and lets the bitrate float; CBR holds
+            # the BITRATE and lets quality float. A radio has a hard ceiling,
+            # so CBR is the only correct choice here: a link that stays up at
+            # lower quality beats one that breaks at high quality.
+            #
+            # CRF 23 measured 7.4 Mbit/s average, which after FEC 12/8 is
+            # 11.2 Mbit/s on air against MCS 3's 11.3 Mbit/s ceiling -- 99%
+            # utilisation, with motion spiking straight through it. At MCS 1
+            # the ceiling is 5.6 Mbit/s, so uncapped CRF would overrun it
+            # twice over. wfb-ng's author states the rule as: video bandwidth
+            # < 0.5 of radio bandwidth.
+            #
+            # -b:v    average target
+            # -maxrate ceiling the encoder may never exceed
+            # -bufsize window the rate is averaged over. 600k at 3300k is a
+            #          ~180 ms window: short enough that an overshoot cannot
+            #          outlast the radio's buffer, long enough that quality
+            #          does not visibly pump on every pan.
+            #
+            # Overridable so a test does not need a code edit:
+            #   WFB_VIDEO_BITRATE / WFB_VIDEO_MAXRATE / WFB_VIDEO_BUFSIZE
+            cmd += ["-b:v", os.environ.get("WFB_VIDEO_BITRATE", "3000k"),
+                    "-maxrate", os.environ.get("WFB_VIDEO_MAXRATE", "3300k"),
+                    "-bufsize", os.environ.get("WFB_VIDEO_BUFSIZE", "600k"),
+                    "-f", "h264", "-bsf:v", "dump_extra", self.path]
         else:
-            cmd += ["-movflags", "+frag_keyframe+empty_moov+default_base_moof", self.path]
+            # DISK PATH -- unchanged. Nothing rate-limits a file, and the
+            # flight footage is the deliverable, so it keeps CRF 23.
+            cmd += ["-crf", "23",
+                    "-movflags", "+frag_keyframe+empty_moov+default_base_moof", self.path]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         self.size = size
 
